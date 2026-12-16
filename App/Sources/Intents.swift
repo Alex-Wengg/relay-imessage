@@ -43,6 +43,7 @@ struct GetSyncWindowIntent: AppIntent {
     static let openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
         let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
         return .result(value: ShortcutBridge.json(window))
     }
@@ -54,6 +55,8 @@ struct GetPendingTextIntent: AppIntent {
     static let openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        // Every run of the Shortcut starts here, so this is how Setup knows it ran.
+        try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
         let next = try ShortcutBridge.nextSend(store: AppStore.shared)
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: next)

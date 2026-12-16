@@ -1,0 +1,4 @@
+// Build settings for Relay. Secrets.xcconfig (not in git) can set OPENROUTER_KEY,
+// which the demo build carries so a tester needs no key. A key typed in Setup wins.
+OPENROUTER_KEY =
+#include? "../Secrets.xcconfig"

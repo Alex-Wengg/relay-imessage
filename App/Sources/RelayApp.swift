@@ -33,6 +33,9 @@ struct RootView: View {
             Tab("Chats", systemImage: "bubble.left.and.bubble.right") { NavigationStack { ChatsView() } }
             Tab("Setup", systemImage: "checklist") { NavigationStack { SetupView() } }
         }
+        .fullScreenCover(isPresented: Binding(get: { !model.onboarded }, set: { model.onboarded = !$0 })) {
+            OnboardingView()
+        }
     }
 }
 
@@ -40,15 +43,23 @@ struct RootView: View {
 final class AppModel: ObservableObject {
     static let shortcutName = "Relay Messages"
     let store = AppStore.shared
+
+    enum SyncCallback: Equatable { case none, success, failed(String), cancelled }
+
     @Published var conversations: [Conversation] = []
     @Published var stats = (conversations: 0, messages: 0, mine: 0)
     @Published var syncLog: [MessageStore.SyncLogEntry] = []
     @Published var lastPayload = ""
     @Published var lastRejected = ""
     @Published var lastCallback = ""
+    @Published var syncCallback = SyncCallback.none
     @Published var lastImportAt: Date?
+    @Published var automationVerifiedAt: Date?
     @Published var notifications: UNAuthorizationStatus = .notDetermined
-    @Published var hasKey = Keychain.read() != nil
+    @Published var hasKey = false
+    @Published var onboarded = UserDefaults.standard.bool(forKey: "relay.onboarded") {
+        didSet { UserDefaults.standard.set(onboarded, forKey: "relay.onboarded") }
+    }
     @Published var modelID = UserDefaults.standard.string(forKey: "relay.model") ?? OpenRouterClient.defaultModel {
         didSet { UserDefaults.standard.set(modelID, forKey: "relay.model") }
     }
@@ -66,19 +77,30 @@ final class AppModel: ObservableObject {
         syncLog = (try? store.syncLog()) ?? []
         lastPayload = (try? store.state("debug.lastPayload")) ?? ""
         lastRejected = (try? store.state("debug.lastRejected")) ?? ""
-        lastImportAt = (try? store.state("setup.lastImportAt")).flatMap { ISO8601DateFormatter().date(from: $0) }
-        hasKey = Keychain.read() != nil
+        lastImportAt = date("setup.lastImportAt")
+        automationVerifiedAt = date("setup.automationVerifiedAt")
+        hasKey = apiKey != nil
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             notifications = settings.authorizationStatus
         }
     }
 
+    private func date(_ key: String) -> Date? {
+        (try? store.state(key)).flatMap { ISO8601DateFormatter().date(from: $0) }
+    }
+
+    /// A key typed in Setup, else the one the demo build carries.
+    var apiKey: String? {
+        Keychain.read() ?? (Bundle.main.object(forInfoDictionaryKey: "RelayOpenRouterKey") as? String)?.nonEmpty
+    }
+
     var shortcutFile: URL? { Bundle.main.url(forResource: Self.shortcutName, withExtension: "shortcut") }
 
-    /// Runs the Shortcut in the Shortcuts app, which comes back to Relay when it's done.
-    /// Used for the first sync, so the one-time "Allow" prompts are seen.
+    /// Runs the shortcut in the Shortcuts app, which comes back to Relay when it's done.
+    /// Used for the first import, so the one-time "Allow" prompts are seen.
     func runShortcut() {
+        syncCallback = .none
         var c = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")!
         c.queryItems = [URLQueryItem(name: "name", value: Self.shortcutName),
                         URLQueryItem(name: "x-success", value: "relay://synced"),
@@ -87,15 +109,45 @@ final class AppModel: ObservableObject {
         if let url = c.url { UIApplication.shared.open(url) }
     }
 
-    func requestNotifications() {
-        Task {
-            if notifications == .denied {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { await UIApplication.shared.open(url) }
-            } else {
-                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
-            }
-            reload()
+    func openShortcutsApp() {
+        if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
+    }
+
+    func openNotificationSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    /// Asks for notifications if never asked. Returns whether they're allowed.
+    func ensureNotifications() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        if await center.notificationSettings().authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert])
         }
+        let status = await center.notificationSettings().authorizationStatus
+        notifications = status
+        return status == .authorized
+    }
+
+    /// Posts a notification and waits for the shortcut's automation to run because of it.
+    /// That's the same path a real send takes, so a pass means sending will work.
+    func testAutomation() async -> Bool {
+        guard await ensureNotifications() else { return false }
+        let start = Date()
+        let content = UNMutableNotificationContent()
+        content.title = "Relay"
+        content.body = "Checking that the automation runs…"
+        let center = UNUserNotificationCenter.current()
+        try? await center.add(UNNotificationRequest(identifier: "relay-test", content: content, trigger: nil))
+        defer { center.removeDeliveredNotifications(withIdentifiers: ["relay-test"]) }
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if let ran = date("bridge.lastRunAt"), ran > start {
+                try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
+                reload()
+                return true
+            }
+        }
+        return false
     }
 
     func saveKey(_ key: String) {
@@ -105,66 +157,110 @@ final class AppModel: ObservableObject {
 
     func handle(url: URL) {
         lastCallback = url.absoluteString
+        let message = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "errorMessage" })?.value
+        switch url.host {
+        case "synced": syncCallback = .success
+        case "sync-failed": syncCallback = .failed(message ?? "The shortcut stopped with an error.")
+        case "sync-cancelled": syncCallback = .cancelled
+        default: break
+        }
         reload()
     }
 
     func makeAgent() -> Agent? {
-        guard let key = Keychain.read() else { return nil }
+        guard let key = apiKey else { return nil }
         return Agent(store: store, model: OpenRouterClient(apiKey: key, model: modelID), sender: NotificationSender())
     }
 }
 
+/// Setup after onboarding: each requirement with a live check and one fix.
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @State private var key = ""
+    @State private var testing = false
+    @State private var testFailed = false
 
     var body: some View {
         List {
             Section {
-                Step(number: 1, title: "Add the Relay Messages shortcut", done: model.lastImportAt != nil,
-                     detail: "In the share sheet, tap Shortcuts, then Add Shortcut. If Shortcuts isn't listed, tap Save to Files and open the file from Files.") {
-                    if let file = model.shortcutFile {
-                        ShareLink(item: file) { Label("Add Shortcut", systemImage: "square.and.arrow.down") }
-                    }
+                Check(title: "Relay Messages shortcut", ok: model.lastImportAt != nil,
+                      detail: model.lastImportAt.map { "Last sync \(RelativeTime.describe($0, now: Date()))" } ?? "Not run yet") {
+                    Button("Sync now") { model.runShortcut() }
                 }
-                Step(number: 2, title: "Run it once", done: model.lastImportAt != nil,
-                     detail: "Shortcuts asks to share your messages with Relay. Tap Always Allow on each prompt. It asks only once. If you tapped Don't Allow, open the shortcut in Shortcuts, tap ⓘ → Privacy, and allow Relay and Messages.") {
-                    Button("Run first sync", systemImage: "arrow.triangle.2.circlepath") { model.runShortcut() }
-                    if let at = model.lastImportAt {
-                        Text("Last sync \(at, style: .relative) ago").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Step(number: 3, title: "Turn on its automations", done: false,
-                     detail: "In Shortcuts → Automation, turn on both Relay Messages automations and set each to Run Immediately. They sync new texts as they arrive and send the texts you approve, without opening Shortcuts.") {
-                    Button("Open Shortcuts", systemImage: "arrow.up.forward.app") {
-                        if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
-                    }
-                }
-                Step(number: 4, title: "Allow notifications", done: model.notifications == .authorized,
-                     detail: model.notifications == .denied
-                        ? "Notifications are off for Relay. Relay sends a notification to hand a text to the shortcut, so sending won't work until they're on."
-                        : "Relay hands each text to the shortcut with a notification. It only says \"Sending your text…\", never what the text says.") {
-                    if model.notifications != .authorized {
-                        Button(model.notifications == .denied ? "Open Settings" : "Allow notifications", systemImage: "bell") { model.requestNotifications() }
-                    }
-                }
-                Step(number: 5, title: "Add an OpenRouter key", done: model.hasKey,
-                     detail: "Relay asks a small model to write each text, with zero data retention. The key stays in this iPhone's Keychain.") {
+                Check(title: "Automations", ok: model.automationVerifiedAt != nil && !testFailed,
+                      detail: testFailed ? "Didn't run. In Shortcuts → Automation, turn on both Relay Messages automations and set them to Run Immediately."
+                                         : "Sync new texts and send the ones you approve, without opening Shortcuts.") {
                     HStack {
-                        SecureField(model.hasKey ? "Key saved" : "sk-or-…", text: $key).textContentType(.password)
-                        Button("Save") { model.saveKey(key); key = "" }.disabled(key.isEmpty)
+                        Button(testing ? "Testing…" : "Test") {
+                            testing = true
+                            Task { testFailed = !(await model.testAutomation()); testing = false }
+                        }.disabled(testing)
+                        if testFailed { Button("Open Shortcuts") { model.openShortcutsApp() } }
                     }
+                }
+                Check(title: "Notifications", ok: model.notifications == .authorized,
+                      detail: model.notifications == .denied ? "Off. Relay can't hand texts to the shortcut until they're on." : "How Relay hands a text to the shortcut.") {
+                    if model.notifications == .denied {
+                        Button("Open Settings") { model.openNotificationSettings() }
+                    } else if model.notifications != .authorized {
+                        Button("Allow") { Task { _ = await model.ensureNotifications() } }
+                    }
+                }
+                Check(title: "Model", ok: model.hasKey, detail: model.hasKey ? "Writes each text through OpenRouter, zero data retention." : "Add an OpenRouter key.") {
                     Picker("Model", selection: $model.modelID) {
                         Text("DeepSeek V4.1 Flash").tag(OpenRouterClient.defaultModel)
                         Text("Inkling 2 Small").tag(OpenRouterClient.alternativeModel)
                     }
+                    HStack {
+                        SecureField("Your own key (optional)", text: $key).textContentType(.password)
+                        Button("Save") { model.saveKey(key); key = "" }.disabled(key.isEmpty)
+                    }
                 }
-            } header: { Text("Set up") }
+            }
             Section("On this iPhone") {
-                LabeledContent("Conversations", value: "\(model.stats.conversations)")
+                LabeledContent("Chats", value: "\(model.stats.conversations)")
                 LabeledContent("Messages", value: "\(model.stats.messages)")
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
             }
+            Section {
+                Button("Run setup again") { model.onboarded = false }
+                NavigationLink("Diagnostics") { DiagnosticsView() }
+            }
+        }
+        .navigationTitle("Setup")
+        .refreshable { model.reload() }
+        .onAppear { model.reload() }
+    }
+}
+
+struct Check<Content: View>: View {
+    let title: String
+    let ok: Bool
+    let detail: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(title).font(.headline)
+            } icon: {
+                Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(ok ? .green : .orange)
+            }
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            content
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// What the shortcut sent and how syncs went. Only on this iPhone.
+struct DiagnosticsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        List {
             Section("Recent syncs") {
                 if model.syncLog.isEmpty { Text("None yet").foregroundStyle(.secondary) }
                 ForEach(model.syncLog) { e in
@@ -188,30 +284,7 @@ struct SetupView: View {
                 Section("Last callback") { Text(model.lastCallback).font(.caption.monospaced()) }
             }
         }
-        .navigationTitle("Setup")
-        .refreshable { model.reload() }
-        .onAppear { model.reload() }
-    }
-}
-
-struct Step<Content: View>: View {
-    let number: Int
-    let title: String
-    let done: Bool
-    let detail: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
-                    .foregroundStyle(done ? .green : .secondary)
-                Text(title).font(.headline)
-            }
-            Text(detail).font(.subheadline).foregroundStyle(.secondary)
-            content
-        }
-        .padding(.vertical, 4)
+        .navigationTitle("Diagnostics")
     }
 }
 

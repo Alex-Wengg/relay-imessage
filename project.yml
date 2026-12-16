@@ -23,6 +23,9 @@ targets:
       - App/Resources
       - path: Shortcut/Relay Messages.shortcut
         buildPhase: resources
+    configFiles:
+      Debug: Config/Relay.xcconfig
+      Release: Config/Relay.xcconfig
     dependencies:
       - package: RelayCore
     info:
@@ -36,6 +39,7 @@ targets:
           - CFBundleURLName: dev.alexwengg.relay
             CFBundleURLSchemes: [relay]
         ITSAppUsesNonExemptEncryption: false
+        RelayOpenRouterKey: $(OPENROUTER_KEY)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.alexwengg.relay

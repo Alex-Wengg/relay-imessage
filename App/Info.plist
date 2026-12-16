@@ -37,6 +37,8 @@
 	<array>
 		<string>shortcuts</string>
 	</array>
+	<key>RelayOpenRouterKey</key>
+	<string>$(OPENROUTER_KEY)</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
