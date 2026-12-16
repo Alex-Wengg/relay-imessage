@@ -366,6 +366,14 @@ final class ResolverRegressionTests: XCTestCase {
         XCTAssertEqual(res.top?.conversation.id, "d")
         XCTAssertTrue(res.confident)
     }
+
+    func testMemberOnlyInAGroupIsFlagged() {
+        let work = conv("w", "Work crew", group: true, members: ["Priya Shah", "Dan Kim"])
+        XCTAssertEqual(Resolver.membersNamedWithoutGroup("let dan know i pushed the fix", in: work), ["Dan Kim"])
+        XCTAssertEqual(Resolver.membersNamedWithoutGroup("tell the work crew dan pushed the fix", in: work), [])
+        XCTAssertEqual(Resolver.membersNamedWithoutGroup("tell the group dan pushed it", in: work), [])
+        XCTAssertEqual(Resolver.membersNamedWithoutGroup("let dan know", in: conv("d", "Dan Kim")), [])
+    }
 }
 
 final class OpenRouterClientTests: XCTestCase {

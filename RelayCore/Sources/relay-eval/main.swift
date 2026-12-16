@@ -3,11 +3,12 @@ import RelayCore
 
 // relay-eval: runs the agent against made-up chats through OpenRouter.
 //
-//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands]
+//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients]
 //
 // Eval 1 (hide one reply): for each chat, hide the user's last text, have the model turn
 // it into a terse spoken command, run the agent on that command, and compare the agent's
-// text with the hidden one. Eval 2 runs a few fixed commands. Nothing is really sent.
+// text with the hidden one. Eval 2 runs a few fixed commands. Eval 3 checks who each
+// command goes to, against an answer key, and counts wrong recipients. Nothing is really sent.
 
 // MARK: Arguments
 
@@ -22,7 +23,7 @@ while let a = args.next() {
     case "--fixture": fixturePath = args.next() ?? fixturePath
     case "--only": only = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -199,6 +200,56 @@ if only == nil || only == "commands" {
               r.timings.modelMs.map { String(Int($0)) }.joined(separator: "+").padding(toLength: 9, withPad: " ", startingAt: 0),
               Int(r.timings.totalMs))
     }
+}
+
+// MARK: Eval 3: recipients
+
+// Who should each command go to? nil means there's no right chat (e.g. a group member with
+// no 1:1 chat, or two Sams), so the agent should ask. Sending to the wrong person is the
+// failure that matters most: a wrong draft is caught by the user, a wrong send isn't.
+if only == nil || only == "recipients" {
+    let cases: [(command: String, expected: String?)] = [
+        ("tell mom i'm running late", "mom"),
+        ("text my mother happy birthday", "mom"),
+        ("tell jordan i'm outside", "jordan"),
+        ("tell jojo i'm outside", "jordan"),            // saved nickname
+        ("tell jordna i'm 5 min away", "jordan"),       // typo
+        ("ask the work chat if standup moved", "work"),
+        ("tell the brunch people i'm in for sunday", "brunch"),
+        ("tell sam lee coffee is still on", "samlee"),
+        ("tell sam ortiz tuesday works", "samortiz"),
+        ("tell dana i'll send my availability tonight", "dana"),
+        ("reply to sam", nil),                           // two Sams
+        ("let dan know i pushed the fix", nil),          // Dan Kim: only in the work group; not Dana
+        ("ask maya if she's coming sunday", nil),        // only in the brunch group
+        ("tell priya the deck is ready", nil),           // only in the work group
+        ("text grandma i'll call tomorrow", nil),        // no chat with grandma
+    ]
+    print("\nEval 3: recipients (answer key; nil = should ask)")
+    print(cell("command", 44), cell("expected", 9), cell("got", 16), cell("outcome", 8), "verdict")
+    var verdicts: [String: Int] = [:]
+    for c in cases {
+        let store = try makeStore()
+        try store.setAlias("jojo", conversationID: "jordan")
+        let agent = Agent(store: store, model: client, sender: NoopSender())
+        let r = await agent.run(request: c.command)
+        totals.append(r.timings.totalMs)
+        if let first = r.timings.modelMs.first { firstCalls.append(first) }
+        let got = r.conversation?.id
+        let verdict: String
+        switch (r.outcome, c.expected) {
+        case (.sent, let e?) where got == e, (.draft, let e?) where got == e: verdict = "correct"
+        case (.reply, nil): verdict = "asked (right)"
+        case (.reply, _?): verdict = "asked (needless)"
+        case (.sent, _): verdict = "WRONG SEND"
+        case (.draft, _): verdict = "wrong draft"
+        default: verdict = "failed"
+        }
+        verdicts[verdict, default: 0] += 1
+        print(cell(c.command, 44), cell(c.expected ?? "ask", 9), cell(r.conversation?.name ?? "-", 16),
+              cell(r.outcome.rawValue, 8), verdict + (verdict == "failed" ? " (\(r.error ?? "") ; calls \(r.modelCalls); trace \(r.trace.map { "\($0.name):\($0.status)" }.joined(separator: ",")))" : ""))
+    }
+    print("verdicts: " + verdicts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
 }
 
 // MARK: Summary

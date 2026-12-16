@@ -152,6 +152,22 @@ public struct Resolver {
     }
 
     /// Edit distance counting a swap of two neighbouring letters as one edit ("jhon" -> "john").
+    /// The group members a request names, when it names neither the group itself nor any
+    /// group word: "let dan know…" with Dan only in "Work crew". Sending that to the group
+    /// would post a private message to everyone, so the agent asks first.
+    public static func membersNamedWithoutGroup(_ request: String, in conv: Conversation, aliases: [String: String] = [:]) -> [String] {
+        guard conv.isGroup else { return [] }
+        let req = Set(tokens(request))
+        if !req.isDisjoint(with: groupWords) { return [] }
+        let groupName = Set(tokens(conv.name)).subtracting(stopwords)
+        if !req.isDisjoint(with: groupName) { return [] }
+        for (alias, id) in aliases where id == conv.id && contains(tokens(request), sequence: tokens(alias)) { return [] }
+        return conv.participants.compactMap { p in
+            guard let name = p.name else { return nil }
+            return req.isDisjoint(with: Set(tokens(name)).subtracting(stopwords)) ? nil : name
+        }
+    }
+
     /// "works" vs "work": an ordinary word ending, not a typo of a name.
     static func isInflection(_ a: String, _ b: String) -> Bool {
         let (long, short) = a.count > b.count ? (a, b) : (b, a)

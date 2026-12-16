@@ -145,7 +145,7 @@ public final class Agent {
             messages.append(.assistant(response.text, toolCalls: response.toolCalls))
             for call in response.toolCalls {
                 if call.name == RelayTools.sendMessage {
-                    if let done = await handleSend(call, resolved: resolved, result: &result, messages: &messages) {
+                    if let done = await handleSend(call, request: request, resolved: resolved, result: &result, messages: &messages) {
                         return finish(done, start)
                     }
                 } else {
@@ -175,7 +175,7 @@ public final class Agent {
 
     /// Returns a finished result when the run should stop here, or nil to give the
     /// model the tool result and continue.
-    private func handleSend(_ call: ToolCall, resolved: Conversation?, result: inout AgentResult,
+    private func handleSend(_ call: ToolCall, request: String, resolved: Conversation?, result: inout AgentResult,
                             messages: inout [ChatMessage]) async -> AgentResult? {
         let args = (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))) as? [String: Any] ?? [:]
         let convID = (args["conversation_id"] as? String) ?? ""
@@ -183,6 +183,17 @@ public final class Agent {
         let target = convID.nonEmpty.flatMap { try? store.conversation(id: $0) }
 
         if let target, !text.isEmpty {
+            // Checked in code, not left to the model: a person who is only in a group chat.
+            let members = Resolver.membersNamedWithoutGroup(request, in: target, aliases: (try? store.aliases()) ?? [:])
+            if !members.isEmpty {
+                var r = result
+                r.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: "held: group"))
+                r.outcome = .reply
+                r.conversation = target
+                r.draft = Draft(conversationID: target.id, conversationName: target.name, text: text)
+                r.text = "\(members.joined(separator: " and ")) is only in your \(target.name) group here, not a 1:1 chat. Send it to \(target.name)?"
+                return r
+            }
             let words = text.split(whereSeparator: \.isWhitespace).count
             let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords
             if !autoSend {
