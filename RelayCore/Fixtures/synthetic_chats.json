@@ -1,0 +1,116 @@
+{
+  "note": "Made-up conversations for relay-eval. No real people or messages. The user texts in lowercase, says 'yea', skips periods and rarely uses emoji, except with the recruiter, where they write properly.",
+  "owner": "Alex",
+  "conversations": [
+    {
+      "id": "jordan",
+      "name": "Jordan Reyes",
+      "is_group": false,
+      "participants": [{ "name": "Jordan Reyes", "handle": "+15550100001" }],
+      "messages": [
+        { "from": "Jordan Reyes", "text": "yo you watching the game tonight", "minutes_ago": 2900 },
+        { "from": "me", "text": "yea prob at mikes", "minutes_ago": 2895 },
+        { "from": "Jordan Reyes", "text": "bet i might pull up", "minutes_ago": 2890 },
+        { "from": "me", "text": "pull up lol", "minutes_ago": 2888 },
+        { "from": "Jordan Reyes", "text": "that ending was insane", "minutes_ago": 1500 },
+        { "from": "me", "text": "bro i cant believe that call", "minutes_ago": 1496 },
+        { "from": "me", "text": "refs were cooked", "minutes_ago": 1495 },
+        { "from": "Jordan Reyes", "text": "lmaooo fr", "minutes_ago": 1490 },
+        { "from": "Jordan Reyes", "text": "u down for climbing saturday", "minutes_ago": 90 },
+        { "from": "me", "text": "yea im down what time", "minutes_ago": 85 },
+        { "from": "Jordan Reyes", "text": "like 11? can u grab the rope", "minutes_ago": 30 },
+        { "from": "me", "text": "yea ill bring it", "minutes_ago": 25 }
+      ]
+    },
+    {
+      "id": "mom",
+      "name": "Mom",
+      "is_group": false,
+      "participants": [{ "name": "Mom", "handle": "+15550100002" }],
+      "messages": [
+        { "from": "Mom", "text": "Did you eat today?", "minutes_ago": 4000 },
+        { "from": "me", "text": "yea had lunch", "minutes_ago": 3990 },
+        { "from": "Mom", "text": "Are you coming for dinner on Sunday? Dad is making ribs", "minutes_ago": 1300 },
+        { "from": "me", "text": "yea ill be there around 6", "minutes_ago": 1290 },
+        { "from": "Mom", "text": "Can you pick up bread on the way?", "minutes_ago": 1280 },
+        { "from": "me", "text": "ok", "minutes_ago": 1275 },
+        { "from": "Mom", "text": "Love you ❤️", "minutes_ago": 1270 },
+        { "from": "me", "text": "love u too", "minutes_ago": 1268 },
+        { "from": "Mom", "text": "Call grandma this week, it's her birthday Thursday", "minutes_ago": 50 },
+        { "from": "me", "text": "yea ill call her tmrw", "minutes_ago": 45 }
+      ]
+    },
+    {
+      "id": "work",
+      "name": "Work crew",
+      "is_group": true,
+      "participants": [{ "name": "Priya Shah" }, { "name": "Dan Kim" }, { "name": "Leo Martin" }],
+      "messages": [
+        { "from": "Priya Shah", "text": "deploy is green, merging the migration", "minutes_ago": 2000 },
+        { "from": "me", "text": "nice ty", "minutes_ago": 1995 },
+        { "from": "Dan Kim", "text": "anyone seeing 502s on staging?", "minutes_ago": 700 },
+        { "from": "me", "text": "yea looking now", "minutes_ago": 698 },
+        { "from": "me", "text": "was the config push, rolled back", "minutes_ago": 680 },
+        { "from": "Leo Martin", "text": "legend", "minutes_ago": 678 },
+        { "from": "Priya Shah", "text": "standup at 10 tomorrow or 10:30?", "minutes_ago": 60 },
+        { "from": "Dan Kim", "text": "10:30 works better for me", "minutes_ago": 58 },
+        { "from": "me", "text": "1030 works", "minutes_ago": 55 }
+      ]
+    },
+    {
+      "id": "dana",
+      "name": "Dana Whitfield",
+      "is_group": false,
+      "participants": [{ "name": "Dana Whitfield", "handle": "dana@example.com" }],
+      "messages": [
+        { "from": "Dana Whitfield", "text": "Hi Alex, thanks for your time on the call today. Are you free for the technical round next week?", "minutes_ago": 3000 },
+        { "from": "me", "text": "Hi Dana, thanks for setting it up. Tuesday or Wednesday afternoon works for me.", "minutes_ago": 2950 },
+        { "from": "Dana Whitfield", "text": "Great, I'll send an invite for Wednesday at 2pm ET.", "minutes_ago": 2900 },
+        { "from": "me", "text": "Sounds good, thank you.", "minutes_ago": 2890 },
+        { "from": "Dana Whitfield", "text": "Quick update: the team asked to move it to Thursday at 11am. Does that still work?", "minutes_ago": 120 },
+        { "from": "me", "text": "Thursday at 11 works for me. Thanks for letting me know.", "minutes_ago": 110 }
+      ]
+    },
+    {
+      "id": "brunch",
+      "name": "Brunch club",
+      "is_group": true,
+      "participants": [{ "name": "Maya" }, { "name": "Chris" }, { "name": "Ana" }],
+      "messages": [
+        { "from": "Maya", "text": "brunch sunday??", "minutes_ago": 1600 },
+        { "from": "Chris", "text": "im in", "minutes_ago": 1590 },
+        { "from": "me", "text": "yea down", "minutes_ago": 1585 },
+        { "from": "Ana", "text": "where tho", "minutes_ago": 1580 },
+        { "from": "me", "text": "that place on queen? the pancakes were elite", "minutes_ago": 1575 },
+        { "from": "Maya", "text": "omg yes", "minutes_ago": 1570 },
+        { "from": "Chris", "text": "11 or 12", "minutes_ago": 200 },
+        { "from": "me", "text": "12 pls im not waking up early 😂", "minutes_ago": 195 }
+      ]
+    },
+    {
+      "id": "samlee",
+      "name": "Sam Lee",
+      "is_group": false,
+      "participants": [{ "name": "Sam Lee", "handle": "+15550100003" }],
+      "messages": [
+        { "from": "Sam Lee", "text": "can u send me that article from yesterday", "minutes_ago": 1100 },
+        { "from": "me", "text": "yea one sec", "minutes_ago": 1095 },
+        { "from": "Sam Lee", "text": "thx", "minutes_ago": 1090 },
+        { "from": "Sam Lee", "text": "are we still on for coffee thursday", "minutes_ago": 40 },
+        { "from": "me", "text": "yea 9 at the usual spot", "minutes_ago": 35 }
+      ]
+    },
+    {
+      "id": "samortiz",
+      "name": "Sam Ortiz",
+      "is_group": false,
+      "participants": [{ "name": "Sam Ortiz", "handle": "+15550100004" }],
+      "messages": [
+        { "from": "Sam Ortiz", "text": "hey its sam from the climbing gym, still need a belay partner?", "minutes_ago": 5000 },
+        { "from": "me", "text": "yea that would be great", "minutes_ago": 4990 },
+        { "from": "Sam Ortiz", "text": "cool im there tues and thurs nights", "minutes_ago": 300 },
+        { "from": "me", "text": "tues works", "minutes_ago": 290 }
+      ]
+    }
+  ]
+}

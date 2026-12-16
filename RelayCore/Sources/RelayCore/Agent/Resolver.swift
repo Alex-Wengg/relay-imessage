@@ -1,0 +1,180 @@
+import Foundation
+
+/// Works out which conversation a request means ("tell mom…", "reply to sam", "the work
+/// chat") on the device, with no model call: names, participants, aliases, relationship
+/// words, group words and one-letter typos. The agent puts the winner's chat straight
+/// into the first prompt, so the common case needs a single model call.
+public struct Resolver {
+    public struct Candidate: Sendable {
+        public let conversation: Conversation
+        public let score: Double
+        public let reasons: [String]
+        public var reason: String { reasons.joined(separator: ", ") }
+    }
+
+    public struct Resolution: Sendable {
+        public let candidates: [Candidate]
+        /// True when the top candidate clearly beats the rest.
+        public let confident: Bool
+        public var top: Candidate? { candidates.first }
+    }
+
+    /// Minimum score for a confident match, and how far ahead of the second it must be.
+    public static let confidentScore: Double = 3
+    public static let confidentMargin: Double = 2
+
+    static let stopwords: Set<String> = [
+        "to", "the", "a", "an", "my", "i", "im", "me", "you", "u", "and", "or", "for", "of", "in", "on", "at",
+        "is", "it", "if", "that", "this", "him", "her", "them", "with", "be", "we", "our", "your", "ur",
+        // Command words: "let dana know", "tell sam", "ask the team", "reply to"
+        "tell", "ask", "let", "know", "say", "send", "text", "reply", "message", "msg", "respond",
+    ]
+
+    static let relationshipFamilies: [[String]] = [
+        ["mom", "mum", "mother", "mommy", "mama", "momma"],
+        ["dad", "father", "daddy", "papa", "pops"],
+        ["bro", "brother"],
+        ["sis", "sister"],
+        ["grandma", "nana", "granny", "grandmother"],
+        ["grandpa", "grandfather", "gramps"],
+        ["wife", "wifey"],
+        ["husband", "hubby"],
+    ]
+
+    static let groupWords: Set<String> = [
+        "group", "gc", "groupchat", "chat", "team", "crew", "squad", "everyone", "everybody", "guys", "fam", "family",
+    ]
+
+    public let conversations: [Conversation]
+    public let aliases: [String: String]
+
+    public init(conversations: [Conversation], aliases: [String: String] = [:]) {
+        self.conversations = conversations
+        self.aliases = aliases
+    }
+
+    public func resolve(_ request: String, limit: Int = 5) -> Resolution {
+        let reqTokens = Self.tokens(request)
+        let reqSet = Set(reqTokens)
+        let content = reqSet.subtracting(Self.stopwords)
+        let groupIntent = !reqSet.isDisjoint(with: Self.groupWords)
+        let groups = conversations.filter(\.isGroup)
+        let byRecency = conversations.sorted { ($0.lastMessageAt ?? .distantPast) > ($1.lastMessageAt ?? .distantPast) }
+        let recencyRank = Dictionary(uniqueKeysWithValues: byRecency.enumerated().map { ($1.id, $0) })
+
+        var scored: [Candidate] = []
+        for conv in conversations {
+            var score = 0.0
+            var reasons: [String] = []
+
+            // Aliases the user saved: "mom" -> this chat, "work chat" -> that group.
+            var aliasTokens = Set<String>()
+            for (alias, id) in aliases where id == conv.id {
+                let a = Self.tokens(alias)
+                aliasTokens.formUnion(a)
+                if !a.isEmpty, Self.contains(reqTokens, sequence: a) {
+                    score += 10
+                    reasons.append("alias '\(alias)'")
+                }
+            }
+
+            // A 1:1 chat's participants are the person it's named after; a group's members
+            // only weakly identify the group ("tell mom" means Mom's chat, not the family group).
+            let participantLists = conv.participants.compactMap { $0.name.map(Self.tokens) }
+            let nameLists = [Self.tokens(conv.name)] + (conv.isGroup ? [] : participantLists)
+            let nameTokens = Set(nameLists.flatMap { $0 }).subtracting(Self.stopwords)
+            let memberTokens = conv.isGroup ? Set(participantLists.flatMap { $0 }).subtracting(Self.stopwords) : []
+
+            for t in content.sorted() {
+                if nameTokens.contains(t) {
+                    score += 4
+                    reasons.append("name '\(t)'")
+                } else if t.count >= 4, let n = nameTokens.first(where: { $0.count >= 4 && Self.osaDistance(t, $0) == 1 && !Self.isInflection(t, $0) }) {
+                    score += 3
+                    reasons.append("close to '\(n)'")
+                } else if memberTokens.contains(t) {
+                    score += 1
+                    reasons.append("member '\(t)'")
+                }
+            }
+            for list in nameLists where list.count >= 2 && list.allSatisfy(reqSet.contains) {
+                score += 2
+                reasons.append("full name")
+                break
+            }
+            for family in Self.relationshipFamilies where !reqSet.isDisjoint(with: family) {
+                if !nameTokens.union(aliasTokens).isDisjoint(with: family) {
+                    score += 8
+                    reasons.append("relationship '\(family[0])'")
+                }
+            }
+            if groupIntent {
+                if conv.isGroup {
+                    score += groups.count == 1 ? 3 : 2
+                    reasons.append("group chat")
+                } else if score > 0 {
+                    score -= 1
+                }
+            }
+            guard score > 0 else { continue }
+            // Break ties toward the chat you talked in most recently.
+            let rank = Double(recencyRank[conv.id] ?? conversations.count)
+            score += 0.3 * (1 - rank / Double(max(conversations.count, 1)))
+            scored.append(Candidate(conversation: conv, score: score, reasons: reasons))
+        }
+        scored.sort { $0.score > $1.score }
+        let top = scored.first
+        let second = scored.dropFirst().first
+        let confident = top.map { $0.score >= Self.confidentScore && (second == nil || $0.score - second!.score >= Self.confidentMargin) } ?? false
+        return Resolution(candidates: Array(scored.prefix(limit)), confident: confident)
+    }
+
+    // MARK: Text helpers
+
+    /// Lowercased, accent-folded words, with possessives ("Sam's") and apostrophes removed.
+    public static func tokens(_ s: String) -> [String] {
+        let folded = s.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
+            .lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        return folded.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }).compactMap { raw in
+            var t = String(raw)
+            if t.hasSuffix("'s") { t.removeLast(2) }
+            t.removeAll { $0 == "'" }
+            return t.isEmpty ? nil : t
+        }
+    }
+
+    static func contains(_ tokens: [String], sequence: [String]) -> Bool {
+        guard sequence.count <= tokens.count else { return false }
+        for i in 0...(tokens.count - sequence.count) where Array(tokens[i..<(i + sequence.count)]) == sequence {
+            return true
+        }
+        return false
+    }
+
+    /// Edit distance counting a swap of two neighbouring letters as one edit ("jhon" -> "john").
+    /// "works" vs "work": an ordinary word ending, not a typo of a name.
+    static func isInflection(_ a: String, _ b: String) -> Bool {
+        let (long, short) = a.count > b.count ? (a, b) : (b, a)
+        guard long.hasPrefix(short) else { return false }
+        return ["s", "es", "ed", "d", "ing", "y"].contains(String(long.dropFirst(short.count)))
+    }
+
+    public static func osaDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { d[i][0] = i }
+        for j in 0...b.count { d[0][j] = j }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+                }
+            }
+        }
+        return d[a.count][b.count]
+    }
+}

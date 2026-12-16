@@ -1,0 +1,411 @@
+import XCTest
+@testable import RelayCore
+
+// MARK: Fakes
+
+final class ScriptedModel: ModelClient {
+    var modelName = "fake"
+    var responses: [ModelResponse]
+    private(set) var calls: [[ChatMessage]] = []
+    init(_ responses: [ModelResponse]) { self.responses = responses }
+    func complete(messages: [ChatMessage], tools: [[String: Any]]) async throws -> ModelResponse {
+        calls.append(messages)
+        guard !responses.isEmpty else { throw ModelError.badResponse("script ran out") }
+        return responses.removeFirst()
+    }
+}
+
+final class FakeSender: MessageSender {
+    struct Failure: LocalizedError { var errorDescription: String? { "Shortcut was cancelled" } }
+    var fail = false
+    private(set) var sent: [OutboxItem] = []
+    func send(_ item: OutboxItem) async throws -> String? {
+        if fail { throw Failure() }
+        sent.append(item)
+        return "guid-\(sent.count)"
+    }
+}
+
+func sendCall(_ conv: String, _ text: String, id: String = "c1") -> ToolCall {
+    let args = try! JSONSerialization.data(withJSONObject: ["conversation_id": conv, "text": text])
+    return ToolCall(id: id, name: RelayTools.sendMessage, arguments: String(decoding: args, as: UTF8.self))
+}
+
+/// A small store: mom, Sam Lee, John, a work group, a family group.
+func makeStore() throws -> MessageStore {
+    let store = try MessageStore.inMemory()
+    var t: TimeInterval = 1_000_000
+    func m(_ chat: String, _ name: String, group: Bool = false, people: [Participant] = [], fromMe: Bool,
+           _ text: String, sender: String? = nil) -> IncomingMessage {
+        t += 60
+        return IncomingMessage(guid: "g\(Int(t))", conversationID: chat, conversationName: name, isGroup: group,
+                               participants: people, senderName: fromMe ? nil : (sender ?? name),
+                               senderHandle: nil, isFromMe: fromMe, text: text, date: Date(timeIntervalSince1970: t))
+    }
+    try store.importMessages([
+        m("mom", "Mom", fromMe: false, "are you coming for dinner sunday?"),
+        m("mom", "Mom", fromMe: true, "yea ill be there"),
+        m("sam", "Sam Lee", people: [Participant(name: "Sam Lee", handle: "+15550000001")], fromMe: false, "you free tonight?"),
+        m("sam", "Sam Lee", fromMe: true, "yea after 7"),
+        m("john", "John Park", fromMe: false, "did u see the game"),
+        m("john", "John Park", fromMe: true, "lol yea"),
+        m("work", "Work crew", group: true, people: [Participant(name: "Priya", handle: nil), Participant(name: "Dan", handle: nil)],
+          fromMe: false, "standup at 10 tmrw", sender: "Priya"),
+        m("fam", "Family", group: true, people: [Participant(name: "Mom", handle: nil), Participant(name: "Lily", handle: nil)],
+          fromMe: false, "pics from the trip", sender: "Lily"),
+    ], source: "test")
+    return store
+}
+
+// MARK: Resolver
+
+final class ResolverTests: XCTestCase {
+    func resolver(_ store: MessageStore) throws -> Resolver {
+        Resolver(conversations: try store.conversations(), aliases: try store.aliases())
+    }
+
+    func testMom() throws {
+        let r = try resolver(makeStore()).resolve("tell mom I'm late")
+        XCTAssertTrue(r.confident)
+        XCTAssertEqual(r.top?.conversation.id, "mom")
+    }
+
+    func testFirstName() throws {
+        let r = try resolver(makeStore()).resolve("reply to sam")
+        XCTAssertTrue(r.confident)
+        XCTAssertEqual(r.top?.conversation.id, "sam")
+    }
+
+    func testPossessiveAndAccents() throws {
+        let r = try resolver(makeStore()).resolve("answer Sám's question")
+        XCTAssertEqual(r.top?.conversation.id, "sam")
+    }
+
+    func testWorkGroupChat() throws {
+        let r = try resolver(makeStore()).resolve("send to my work group chat that I'm out today")
+        XCTAssertTrue(r.confident)
+        XCTAssertEqual(r.top?.conversation.id, "work")
+    }
+
+    func testTypo() throws {
+        let r = try resolver(makeStore()).resolve("text jhon about dinner")
+        XCTAssertTrue(r.confident)
+        XCTAssertEqual(r.top?.conversation.id, "john")
+    }
+
+    func testAlias() throws {
+        let store = try makeStore()
+        try store.setAlias("the boys", conversationID: "work")
+        let r = try resolver(store).resolve("tell the boys im running late")
+        XCTAssertEqual(r.top?.conversation.id, "work")
+        XCTAssertTrue(r.confident)
+    }
+
+    func testTwoSamsIsAmbiguous() throws {
+        let store = try makeStore()
+        try store.importMessages([IncomingMessage(guid: "x1", conversationID: "sam2", conversationName: "Sam Ortiz",
+                                                  senderName: "Sam Ortiz", isFromMe: false, text: "yo",
+                                                  date: Date(timeIntervalSince1970: 2_000_000))], source: "test")
+        let r = try resolver(store).resolve("reply to sam")
+        XCTAssertFalse(r.confident)
+        XCTAssertEqual(Set(r.candidates.prefix(2).map(\.conversation.id)), ["sam", "sam2"])
+        // The full name settles it.
+        XCTAssertEqual(try resolver(store).resolve("reply to sam ortiz").top?.conversation.id, "sam2")
+        XCTAssertTrue(try resolver(store).resolve("reply to sam ortiz").confident)
+    }
+
+    func testNoMatch() throws {
+        let r = try resolver(makeStore()).resolve("tell everyone at the gym")
+        XCTAssertFalse(r.confident)
+    }
+
+    func testOSADistance() {
+        XCTAssertEqual(Resolver.osaDistance("jhon", "john"), 1)
+        XCTAssertEqual(Resolver.osaDistance("sam", "sam"), 0)
+        XCTAssertEqual(Resolver.osaDistance("priya", "pria"), 1)
+    }
+}
+
+// MARK: Style
+
+final class StyleProfileTests: XCTestCase {
+    func mine(_ texts: [String], chat: String = "c") -> [Message] {
+        texts.enumerated().map { i, t in
+            Message(guid: "m\(i)", conversationID: chat, senderName: nil, senderHandle: nil, isFromMe: true,
+                    text: t, date: Date(timeIntervalSince1970: Double(i) * 600), source: "test")
+        }
+    }
+
+    func testFeatures() {
+        let texts = ["yea im down", "lol ok", "u coming?", "yea", "omw rn", "haha yea for sure",
+                     "nah not tonight", "yea 😂", "k see u there", "sounds good"]
+        let p = StyleProfile.build(chat: mine(texts), global: [])
+        XCTAssertEqual(p.sampleCount, 10)
+        XCTAssertEqual(p.lowercaseStartShare, 1.0)
+        XCTAssertEqual(p.noEndPunctuationShare, 0.9, accuracy: 0.001)
+        XCTAssertEqual(p.endQuestionShare, 0.1, accuracy: 0.001)
+        XCTAssertEqual(p.variants["yeah"], "yea")
+        XCTAssertEqual(p.variants["you"], "u")
+        XCTAssertEqual(p.variants["right now"], "rn")
+        XCTAssertEqual(p.variants["on my way"], "omw")
+        XCTAssertEqual(p.emojiShare, 0.1, accuracy: 0.001)
+        XCTAssertEqual(p.topEmojis, ["😂"])
+        XCTAssertEqual(p.laughs["lol"], 1)
+        XCTAssertEqual(p.laughs["haha"], 1)
+        XCTAssertEqual(p.medianWords, 2)
+        let block = p.render()
+        XCTAssertTrue(block.contains("writes in lowercase"), block)
+        XCTAssertTrue(block.contains("says 'yea' not 'yeah'"), block)
+        XCTAssertTrue(block.contains("usually no ending punctuation"), block)
+        XCTAssertEqual(p.examples(2), ["sounds good", "k see u there"])
+    }
+
+    func testFormalStyle() {
+        let texts = ["Hi Dana, thanks for the update.", "Sounds good. I'll send it Monday.", "Yes, that works for me.",
+                     "Thank you!", "Could we move it to 3pm?"]
+        let p = StyleProfile.build(chat: mine(texts), global: [])
+        XCTAssertEqual(p.lowercaseStartShare, 0)
+        XCTAssertTrue(p.render().contains("capitalizes the first word"))
+        XCTAssertTrue(p.render().contains("often ends with a period"), p.render())
+    }
+
+    func testSplitTexts() {
+        var msgs = mine(["wait", "actually", "nvm", "ok so", "im here"])
+        for i in msgs.indices { msgs[i].date = Date(timeIntervalSince1970: Double(i) * 20) }
+        let p = StyleProfile.build(chat: msgs, global: [])
+        XCTAssertGreaterThanOrEqual(p.splitShare, 0.5)
+        XCTAssertTrue(p.render().contains("splits"))
+    }
+
+    func testFallsBackToGlobal() {
+        let global = mine(["yea", "lol", "omw", "k", "yea sure", "haha"], chat: "other")
+        let p = StyleProfile.build(chat: [], global: global)
+        XCTAssertEqual(p.scope, "all chats")
+        XCTAssertEqual(p.sampleCount, 6)
+        XCTAssertEqual(p.examples(1), ["haha"]) // newest first
+    }
+}
+
+// MARK: Tools
+
+final class ToolExecutorTests: XCTestCase {
+    func testUnknownConversation() async throws {
+        let tools = ToolExecutor(store: try makeStore(), sender: FakeSender())
+        let out = await tools.execute(name: RelayTools.readConversation, arguments: #"{"conversation_id":"nope"}"#)
+        XCTAssertTrue(out.isError)
+        XCTAssertTrue(out.json.contains("unknown conversation_id"))
+        XCTAssertTrue(out.json.contains("search_conversations"))
+        let send = await tools.execute(name: RelayTools.sendMessage, arguments: #"{"conversation_id":"nope","text":"hi"}"#)
+        XCTAssertTrue(send.isError)
+        XCTAssertTrue(send.recoverable)
+    }
+
+    func testEmptyText() async throws {
+        let sender = FakeSender()
+        let tools = ToolExecutor(store: try makeStore(), sender: sender)
+        let out = await tools.execute(name: RelayTools.sendMessage, arguments: #"{"conversation_id":"sam","text":"   "}"#)
+        XCTAssertTrue(out.isError)
+        XCTAssertTrue(out.json.contains("text is empty"))
+        XCTAssertTrue(sender.sent.isEmpty)
+    }
+
+    func testSenderFailureIsReportedAndRecorded() async throws {
+        let store = try makeStore()
+        let sender = FakeSender()
+        sender.fail = true
+        let tools = ToolExecutor(store: store, sender: sender)
+        let out = await tools.sendMessage(conversationID: "sam", text: "yea omw")
+        XCTAssertTrue(out.isError)
+        XCTAssertFalse(out.recoverable)
+        XCTAssertTrue(out.json.contains("send failed: Shortcut was cancelled"), out.json)
+        XCTAssertEqual(try store.outbox().first?.status, .failed)
+        XCTAssertFalse(try store.messages(conversationID: "sam").contains { $0.text == "yea omw" })
+    }
+
+    func testSentMessageAppearsInNextRead() async throws {
+        let store = try makeStore()
+        let tools = ToolExecutor(store: store, sender: FakeSender())
+        let sent = await tools.sendMessage(conversationID: "sam", text: "yea omw")
+        XCTAssertEqual(sent.status, "sent")
+        XCTAssertTrue(sent.json.contains(#""status":"sent""#))
+        let read = tools.readConversation(id: "sam", limit: 5)
+        XCTAssertTrue(read.json.contains("yea omw"), read.json)
+        XCTAssertEqual(try store.messages(conversationID: "sam").last?.guid, "guid-1")
+    }
+
+    func testSearchFindsByNameAndWords() throws {
+        let tools = ToolExecutor(store: try makeStore(), sender: FakeSender())
+        XCTAssertTrue(tools.searchConversations(query: "mom").json.contains(#""conversation_id":"mom""#))
+        let byWords = tools.searchConversations(query: "standup")
+        XCTAssertTrue(byWords.json.contains(#""conversation_id":"work""#), byWords.json)
+        XCTAssertTrue(tools.searchConversations(query: "zzzz").json.contains("hint"))
+    }
+
+    func testSchemasHaveThreeTools() {
+        let names = RelayTools.schemas.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
+        XCTAssertEqual(names, ["search_conversations", "read_conversation", "send_message"])
+    }
+}
+
+// MARK: Agent
+
+final class AgentTests: XCTestCase {
+    func testConfidentShortReplyAutoSendsWithOneModelCall() async throws {
+        let store = try makeStore()
+        let sender = FakeSender()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "running 10 min late")], latencyMs: 400)])
+        let agent = Agent(store: store, model: model, sender: sender)
+        let result = await agent.run(request: "tell mom I'm running 10 minutes late")
+        XCTAssertEqual(result.outcome, .sent)
+        XCTAssertEqual(result.modelCalls, 1)
+        XCTAssertEqual(model.calls.count, 1)
+        XCTAssertEqual(sender.sent.map(\.text), ["running 10 min late"])
+        XCTAssertEqual(result.conversation?.id, "mom")
+        XCTAssertEqual(result.trace, [ToolTraceEntry(name: "send_message", status: "sent")])
+        XCTAssertEqual(result.timings.modelMs, [400])
+        // The first prompt already carried the chat and the user's style.
+        let prompt = model.calls[0][1].content ?? ""
+        XCTAssertTrue(prompt.contains("are you coming for dinner sunday?"), prompt)
+        XCTAssertTrue(prompt.contains("How the user texts in this chat"), prompt)
+        XCTAssertTrue(prompt.contains(#"conversation_id "mom""#), prompt)
+    }
+
+    func testLongReplyBecomesDraftAndApproveSends() async throws {
+        let store = try makeStore()
+        let sender = FakeSender()
+        let long = "hey so i was thinking we could maybe push dinner to next sunday since work is crazy this week"
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", long)])])
+        let agent = Agent(store: store, model: model, sender: sender)
+        let result = await agent.run(request: "tell mom we should move dinner to next week")
+        XCTAssertEqual(result.outcome, .draft)
+        XCTAssertTrue(sender.sent.isEmpty)
+        let draft = try XCTUnwrap(result.draft)
+        XCTAssertEqual(draft.conversationID, "mom")
+
+        let approved = await agent.approve(draft)
+        XCTAssertEqual(approved.outcome, .sent)
+        XCTAssertEqual(sender.sent.map(\.text), [long])
+        XCTAssertEqual(try store.messages(conversationID: "mom").last?.text, long)
+    }
+
+    func testAmbiguousRequestCanReadThenDrafts() async throws {
+        let store = try makeStore()
+        try store.importMessages([IncomingMessage(guid: "x1", conversationID: "sam2", conversationName: "Sam Ortiz",
+                                                  senderName: "Sam Ortiz", isFromMe: false, text: "yo",
+                                                  date: Date(timeIntervalSince1970: 2_000_000))], source: "test")
+        let sender = FakeSender()
+        let read = ToolCall(id: "r1", name: RelayTools.readConversation, arguments: #"{"conversation_id":"sam"}"#)
+        let model = ScriptedModel([
+            ModelResponse(text: nil, toolCalls: [read]),
+            ModelResponse(text: nil, toolCalls: [sendCall("sam", "yea", id: "s1")]),
+        ])
+        let agent = Agent(store: store, model: model, sender: sender)
+        let result = await agent.run(request: "reply to sam")
+        XCTAssertFalse(result.resolvedConfidently)
+        XCTAssertEqual(result.modelCalls, 2)
+        // Not confident about which Sam, so even a short text waits for approval.
+        XCTAssertEqual(result.outcome, .draft)
+        XCTAssertTrue(sender.sent.isEmpty)
+        XCTAssertEqual(result.trace.map(\.name), ["read_conversation", "send_message"])
+        // The tool result went back to the model in the second call.
+        XCTAssertEqual(model.calls[1].last?.role, .tool)
+    }
+
+    func testClarifyingQuestionIsAReply() async throws {
+        let model = ScriptedModel([ModelResponse(text: "Which Sam, Lee or Ortiz?")])
+        let agent = Agent(store: try makeStore(), model: model, sender: FakeSender())
+        let result = await agent.run(request: "reply to him")
+        XCTAssertEqual(result.outcome, .reply)
+        XCTAssertEqual(result.text, "Which Sam, Lee or Ortiz?")
+    }
+
+    func testUnknownIDGoesBackToModel() async throws {
+        let sender = FakeSender()
+        let model = ScriptedModel([
+            ModelResponse(text: nil, toolCalls: [sendCall("bogus", "hi")]),
+            ModelResponse(text: nil, toolCalls: [sendCall("mom", "hi", id: "c2")]),
+        ])
+        let agent = Agent(store: try makeStore(), model: model, sender: sender)
+        let result = await agent.run(request: "tell mom hi")
+        XCTAssertEqual(result.outcome, .sent)
+        XCTAssertEqual(result.modelCalls, 2)
+        XCTAssertTrue(model.calls[1].last?.content?.contains("unknown conversation_id") ?? false)
+    }
+
+    func testSendFailureStops() async throws {
+        let sender = FakeSender()
+        sender.fail = true
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
+        let agent = Agent(store: try makeStore(), model: model, sender: sender)
+        let result = await agent.run(request: "tell mom omw")
+        XCTAssertEqual(result.outcome, .failed)
+        XCTAssertEqual(result.modelCalls, 1)
+        XCTAssertTrue(result.text.contains("Shortcut was cancelled"), result.text)
+    }
+
+    func testModelErrorIsReported() async throws {
+        let agent = Agent(store: try makeStore(), model: ScriptedModel([]), sender: FakeSender())
+        let result = await agent.run(request: "tell mom hi")
+        XCTAssertEqual(result.outcome, .failed)
+        XCTAssertNotNil(result.error)
+    }
+}
+
+// MARK: OpenRouter wire format
+
+final class ResolverRegressionTests: XCTestCase {
+    func conv(_ id: String, _ name: String, group: Bool = false, members: [String] = []) -> Conversation {
+        Conversation(id: id, name: name, isGroup: group,
+                     participants: (members.isEmpty ? [name] : members).map { Participant(name: $0, handle: nil) },
+                     lastMessageAt: nil, lastMessagePreview: nil, messageCount: 1)
+    }
+
+    func testOrdinaryWordIsNotATypoOfAGroupName() {
+        let r = Resolver(conversations: [conv("d", "Dana Whitfield"), conv("w", "Work crew", group: true, members: ["Priya Shah", "Dan Kim"])])
+        let res = r.resolve("let dana know thursday at 11 still works")
+        XCTAssertEqual(res.top?.conversation.id, "d")
+        XCTAssertTrue(res.confident)
+    }
+}
+
+final class OpenRouterClientTests: XCTestCase {
+    func testBodyAsksForZeroDataRetention() {
+        let client = OpenRouterClient(apiKey: "k")
+        let body = client.body(messages: [.user("hi")], tools: RelayTools.schemas)
+        let provider = body["provider"] as? [String: Any]
+        XCTAssertEqual(provider?["zdr"] as? Bool, true)
+        XCTAssertEqual(provider?["data_collection"] as? String, "deny")
+        XCTAssertEqual(body["model"] as? String, OpenRouterClient.defaultModel)
+        XCTAssertEqual(body["tool_choice"] as? String, "auto")
+        XCTAssertNil(client.body(messages: [.user("hi")], tools: [])["tools"])
+    }
+
+    func testParsesToolCalls() throws {
+        let json: [String: Any] = [
+            "choices": [["message": ["content": NSNull(), "tool_calls": [
+                ["id": "call_1", "type": "function", "function": ["name": "send_message", "arguments": #"{"conversation_id":"mom","text":"hi"}"#]],
+            ]]]],
+            "usage": ["prompt_tokens": 900, "completion_tokens": 20],
+        ]
+        let r = try OpenRouterClient.parse(json, latencyMs: 512)
+        XCTAssertNil(r.text)
+        XCTAssertEqual(r.toolCalls.first?.name, "send_message")
+        XCTAssertEqual(r.usage, TokenUsage(prompt: 900, completion: 20))
+        XCTAssertEqual(r.latencyMs, 512)
+    }
+
+    func testParsesErrorBody() {
+        XCTAssertThrowsError(try OpenRouterClient.parse(["error": ["code": 402, "message": "Insufficient credits"]], latencyMs: 0)) {
+            XCTAssertEqual($0 as? ModelError, .http(status: 402, message: "Insufficient credits"))
+        }
+    }
+
+    func testMissingKey() async {
+        do {
+            _ = try await OpenRouterClient(apiKey: " ").complete(messages: [.user("x")], tools: [])
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? ModelError, .missingKey)
+        }
+    }
+}

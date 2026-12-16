@@ -1,0 +1,288 @@
+import Foundation
+
+public struct AgentConfig: Sendable {
+    /// Send without asking when the text is this many words or fewer and the
+    /// conversation was resolved confidently. Longer texts come back as drafts.
+    public var autoSendMaxWords = 12
+    public var maxModelCalls = 4
+    public var historyCount = 15
+    public var exampleCount = 6
+    public init(autoSendMaxWords: Int = 12, maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6) {
+        self.autoSendMaxWords = autoSendMaxWords
+        self.maxModelCalls = maxModelCalls
+        self.historyCount = historyCount
+        self.exampleCount = exampleCount
+    }
+}
+
+/// A message the agent wrote but didn't send, waiting for the user's OK.
+public struct Draft: Equatable, Sendable {
+    public var conversationID: String
+    public var conversationName: String
+    public var text: String
+    public init(conversationID: String, conversationName: String, text: String) {
+        self.conversationID = conversationID
+        self.conversationName = conversationName
+        self.text = text
+    }
+}
+
+public struct ToolTraceEntry: Equatable, Sendable {
+    public var name: String
+    public var status: String
+}
+
+public struct AgentTimings: Equatable, Sendable {
+    public var resolveMs = 0.0
+    public var modelMs: [Double] = []
+    public var sendMs: Double?
+    public var totalMs = 0.0
+}
+
+public struct AgentResult: Sendable {
+    public enum Outcome: String, Sendable {
+        /// The message was sent.
+        case sent
+        /// A message was written and is waiting for approval.
+        case draft
+        /// The model answered in text, e.g. a clarifying question.
+        case reply
+        case failed
+    }
+
+    public var outcome: Outcome
+    /// What the UI shows.
+    public var text: String
+    /// The message text that was sent or drafted.
+    public var message: String?
+    public var draft: Draft?
+    public var conversation: Conversation?
+    public var messageGUID: String?
+    public var trace: [ToolTraceEntry] = []
+    public var timings = AgentTimings()
+    public var usage = TokenUsage()
+    public var modelCalls = 0
+    /// Whether the conversation was resolved on the device with confidence.
+    public var resolvedConfidently = false
+    public var error: String?
+}
+
+/// The harness. One request in, a fresh context every time: resolve the conversation on
+/// the device, give the model that chat's recent messages and the user's style, and let
+/// it call `send_message`. The usual case is one model call and one send.
+public final class Agent {
+    public let store: MessageStore
+    public let model: ModelClient
+    public let tools: ToolExecutor
+    public var config: AgentConfig
+    public var now: () -> Date
+
+    public init(store: MessageStore, model: ModelClient, sender: MessageSender,
+                config: AgentConfig = AgentConfig(), now: @escaping () -> Date = Date.init) {
+        self.store = store
+        self.model = model
+        self.config = config
+        self.now = now
+        self.tools = ToolExecutor(store: store, sender: sender, now: now)
+    }
+
+    public static let systemPrompt = """
+    You send iMessages for the user, writing as the user. Each request is a short one-off command, \
+    like "tell mom I'm running late", "reply to Sam" or "ask the work chat if standup moved".
+
+    Rules:
+    - Write the message in the user's own voice to this person or group. Match the style notes and the \
+    example texts exactly: casing, punctuation, spelling variants, emoji habits and length.
+    - The request is dictated speech, transcribed: its casing, punctuation and wording are not how \
+    the user texts. Take only its meaning; take the style from the notes and examples for this chat. \
+    Users write differently to different people (e.g. capitalized full sentences to a recruiter, \
+    lowercase to friends), so this chat's own texts outrank everything else.
+    - Never mention being an AI or an assistant, and never refer to "the user".
+    - Don't invent facts, times, places or promises beyond the request and the chat.
+    - For a group chat, write to the group.
+    - Send one message.
+    - "Reply to X" with no content means: answer their latest message the way the user would.
+    - When the conversation is clear, call send_message right away with the final text. No preamble.
+    - If you can't tell who it's for, or what to say, ask the user one short question as plain text \
+    instead of calling a tool.
+    """
+
+    public func run(request: String) async -> AgentResult {
+        let start = Date()
+        var result = AgentResult(outcome: .failed, text: "")
+
+        // 1. Resolve the conversation on the device.
+        let conversations = (try? store.conversations(limit: 1000)) ?? []
+        let aliases = (try? store.aliases()) ?? [:]
+        let resolution = Resolver(conversations: conversations, aliases: aliases).resolve(request)
+        result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
+        result.resolvedConfidently = resolution.confident
+        let resolved = resolution.confident ? resolution.top?.conversation : nil
+        result.conversation = resolved
+
+        // 2. One fresh prompt with everything the model needs.
+        var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(prompt(request: request, resolution: resolution))]
+
+        // 3. At most a few model calls; usually one.
+        for _ in 0..<config.maxModelCalls {
+            let response: ModelResponse
+            do {
+                response = try await model.complete(messages: messages, tools: RelayTools.schemas)
+            } catch {
+                result.error = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+                result.text = "Couldn't reach the model: \(result.error!)"
+                return finish(result, start)
+            }
+            result.modelCalls += 1
+            result.timings.modelMs.append(response.latencyMs)
+            result.usage = result.usage + response.usage
+
+            guard !response.toolCalls.isEmpty else {
+                result.outcome = .reply
+                result.text = response.text ?? "I'm not sure what to send. Who is it for?"
+                return finish(result, start)
+            }
+            messages.append(.assistant(response.text, toolCalls: response.toolCalls))
+            for call in response.toolCalls {
+                if call.name == RelayTools.sendMessage {
+                    if let done = await handleSend(call, resolved: resolved, result: &result, messages: &messages) {
+                        return finish(done, start)
+                    }
+                } else {
+                    let outcome = await tools.execute(name: call.name, arguments: call.arguments)
+                    result.trace.append(ToolTraceEntry(name: call.name, status: outcome.status))
+                    messages.append(.tool(id: call.id, content: outcome.json))
+                }
+            }
+        }
+        result.error = "no message after \(config.maxModelCalls) model calls"
+        result.text = "I couldn't finish that. Try naming the person or group."
+        return finish(result, start)
+    }
+
+    /// Sends a draft the user approved.
+    public func approve(_ draft: Draft) async -> AgentResult {
+        let start = Date()
+        var result = AgentResult(outcome: .failed, text: "")
+        result.conversation = try? store.conversation(id: draft.conversationID)
+        let sendStart = Date()
+        let outcome = await tools.sendMessage(conversationID: draft.conversationID, text: draft.text)
+        result.timings.sendMs = Date().timeIntervalSince(sendStart) * 1000
+        result.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: outcome.status))
+        apply(outcome, name: draft.conversationName, to: &result)
+        return finish(result, start)
+    }
+
+    /// Returns a finished result when the run should stop here, or nil to give the
+    /// model the tool result and continue.
+    private func handleSend(_ call: ToolCall, resolved: Conversation?, result: inout AgentResult,
+                            messages: inout [ChatMessage]) async -> AgentResult? {
+        let args = (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))) as? [String: Any] ?? [:]
+        let convID = (args["conversation_id"] as? String) ?? ""
+        let text = ((args["text"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = convID.nonEmpty.flatMap { try? store.conversation(id: $0) }
+
+        if let target, !text.isEmpty {
+            let words = text.split(whereSeparator: \.isWhitespace).count
+            let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords
+            if !autoSend {
+                var r = result
+                r.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: "draft"))
+                r.outcome = .draft
+                r.conversation = target
+                r.message = text
+                r.draft = Draft(conversationID: target.id, conversationName: target.name, text: text)
+                r.text = "Draft for \(target.name): \(text)"
+                return r
+            }
+        }
+        let sendStart = Date()
+        let outcome = await tools.execute(name: call.name, arguments: call.arguments)
+        result.timings.sendMs = Date().timeIntervalSince(sendStart) * 1000
+        result.trace.append(ToolTraceEntry(name: call.name, status: outcome.status))
+        if outcome.isError && outcome.recoverable {
+            messages.append(.tool(id: call.id, content: outcome.json))
+            return nil
+        }
+        var r = result
+        apply(outcome, name: target?.name ?? "", to: &r)
+        return r
+    }
+
+    private func apply(_ outcome: ToolOutcome, name: String, to result: inout AgentResult) {
+        if outcome.status == "sent" {
+            result.outcome = .sent
+            result.message = outcome.sentText
+            result.messageGUID = outcome.messageGUID
+            if result.conversation == nil, let id = outcome.conversationID {
+                result.conversation = try? store.conversation(id: id)
+            }
+            result.text = "Sent to \(result.conversation?.name ?? name): \(outcome.sentText ?? "")"
+        } else {
+            result.outcome = .failed
+            let json = (try? JSONSerialization.jsonObject(with: Data(outcome.json.utf8))) as? [String: Any]
+            result.error = (json?["error"] as? String) ?? "send failed"
+            result.text = "Not sent: \(result.error!)"
+        }
+    }
+
+    private func finish(_ result: AgentResult, _ start: Date) -> AgentResult {
+        var r = result
+        r.timings.totalMs = Date().timeIntervalSince(start) * 1000
+        return r
+    }
+
+    // MARK: Prompt
+
+    func prompt(request: String, resolution: Resolver.Resolution) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE MMM d, h:mm a"
+        var out = "Request: \"\(request)\"\nNow: \(f.string(from: now()))\n\n"
+        let global = (try? store.myMessages(limit: 200)) ?? []
+
+        if resolution.confident, let top = resolution.top?.conversation {
+            let history = (try? store.messages(conversationID: top.id, limit: config.historyCount)) ?? []
+            let chatForStyle = (try? store.messages(conversationID: top.id, limit: 200)) ?? history
+            let style = StyleProfile.build(chat: chatForStyle, global: global)
+            out += "Conversation (matched on this phone): id \"\(top.id)\"; \(describe(top))\n"
+            out += "Recent messages, oldest first:\n"
+            out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
+            out += "\nHow the user texts in this chat:\n\(style.render())\n"
+            let examples = style.examples(config.exampleCount)
+            if !examples.isEmpty {
+                out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
+            }
+            out += "\nCall send_message with conversation_id \"\(top.id)\" and the exact text to send."
+        } else {
+            let style = StyleProfile.build(chat: [], global: global)
+            if resolution.candidates.isEmpty {
+                out += "No conversation matched on this phone. Use search_conversations, or ask who it's for.\n"
+            } else {
+                out += "Possible conversations (matched on this phone, no single clear match):\n"
+                for (i, c) in resolution.candidates.prefix(3).enumerated() {
+                    out += "\(i + 1). id \"\(c.conversation.id)\"; \(describe(c.conversation)); matched: \(c.reason)\n"
+                    let recent = (try? store.messages(conversationID: c.conversation.id, limit: 3)) ?? []
+                    out += recent.map { "   " + line($0) }.joined(separator: "\n") + (recent.isEmpty ? "" : "\n")
+                }
+                out += "If one clearly fits the request, use it (read_conversation first if you need more context). Otherwise ask the user one short question.\n"
+            }
+            out += "\nHow the user texts in general:\n\(style.render())\n"
+            let examples = style.examples(config.exampleCount)
+            if !examples.isEmpty {
+                out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
+            }
+        }
+        return out
+    }
+
+    private func describe(_ c: Conversation) -> String {
+        let people = c.participants.map(\.label).joined(separator: ", ")
+        if c.isGroup { return "group chat \"\(c.name)\" with \(people.isEmpty ? "several people" : people)" }
+        return "1:1 with \(c.name)" + (people.isEmpty || people == c.name ? "" : " (\(people))")
+    }
+
+    private func line(_ m: Message) -> String {
+        "[\(RelativeTime.describe(m.date, now: now()))] \(m.senderLabel): \(m.text)"
+    }
+}
