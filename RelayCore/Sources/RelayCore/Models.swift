@@ -1,0 +1,99 @@
+import Foundation
+
+public struct Participant: Codable, Hashable, Sendable {
+    public var name: String?
+    public var handle: String?
+    public init(name: String?, handle: String?) {
+        self.name = name
+        self.handle = handle
+    }
+    public var label: String { name?.nonEmpty ?? handle ?? "Unknown" }
+}
+
+public struct Conversation: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var isGroup: Bool
+    public var participants: [Participant]
+    public var lastMessageAt: Date?
+    public var lastMessagePreview: String?
+    public var messageCount: Int
+}
+
+public struct Message: Identifiable, Hashable, Sendable {
+    public var id: String { guid }
+    public var guid: String
+    public var conversationID: String
+    public var senderName: String?
+    public var senderHandle: String?
+    public var isFromMe: Bool
+    public var text: String
+    public var date: Date
+    public var source: String
+
+    public var senderLabel: String { isFromMe ? "Me" : (senderName?.nonEmpty ?? senderHandle ?? "Them") }
+}
+
+/// One message as it arrives from the Shortcut, before it is stored.
+public struct IncomingMessage: Equatable, Sendable {
+    public var guid: String
+    public var conversationID: String
+    public var conversationName: String?
+    public var isGroup: Bool?
+    public var participants: [Participant]
+    public var senderName: String?
+    public var senderHandle: String?
+    public var isFromMe: Bool
+    public var text: String
+    public var date: Date
+    public var service: String?
+
+    public init(guid: String, conversationID: String, conversationName: String? = nil, isGroup: Bool? = nil,
+                participants: [Participant] = [], senderName: String? = nil, senderHandle: String? = nil,
+                isFromMe: Bool, text: String, date: Date, service: String? = nil) {
+        self.guid = guid
+        self.conversationID = conversationID
+        self.conversationName = conversationName
+        self.isGroup = isGroup
+        self.participants = participants
+        self.senderName = senderName
+        self.senderHandle = senderHandle
+        self.isFromMe = isFromMe
+        self.text = text
+        self.date = date
+        self.service = service
+    }
+}
+
+public struct ImportResult: Equatable, Sendable, CustomStringConvertible {
+    public var received = 0
+    public var inserted = 0
+    public var duplicates = 0
+    public var reconciled = 0
+    public var rejected = 0
+    public var conversations = 0
+    public init() {}
+    public var description: String {
+        "received \(received), new \(inserted), duplicates \(duplicates), matched to sent \(reconciled), unreadable \(rejected)"
+    }
+}
+
+public enum OutboxStatus: String, Sendable { case pending, sent, failed }
+
+public struct OutboxItem: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var conversationID: String
+    public var text: String
+    public var status: OutboxStatus
+    public var createdAt: Date
+    public var sentAt: Date?
+    public var messageGUID: String?
+    public var error: String?
+}
+
+extension String {
+    public var nonEmpty: String? {
+        let t = trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+}

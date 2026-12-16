@@ -1,0 +1,397 @@
+import Foundation
+
+/// The on-device message database. Everything persistent about messages lives here,
+/// in one SQLite file inside the app's sandbox; nothing is sent to a backend.
+public final class MessageStore: @unchecked Sendable {
+    private let db: Database
+    private let queue = DispatchQueue(label: "relay.store")
+    public let path: String
+
+    /// A message the agent sent, not yet seen in a sync, is matched to the synced copy
+    /// when the text is equal and the times are this close.
+    static let reconcileWindow: TimeInterval = 10 * 60
+
+    public init(path: String) throws {
+        self.path = path
+        db = try Database(path: path)
+        try migrate()
+    }
+
+    public static func inMemory() throws -> MessageStore { try MessageStore(path: ":memory:") }
+
+    private func migrate() throws {
+        try db.execute("""
+        CREATE TABLE IF NOT EXISTS conversations(
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL DEFAULT '',
+          is_group INTEGER NOT NULL DEFAULT 0,
+          participants TEXT NOT NULL DEFAULT '[]',
+          last_message_at REAL,
+          updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS messages(
+          guid TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL REFERENCES conversations(id),
+          sender_name TEXT,
+          sender_handle TEXT,
+          is_from_me INTEGER NOT NULL,
+          text TEXT NOT NULL,
+          sent_at REAL NOT NULL,
+          service TEXT,
+          source TEXT NOT NULL,
+          inserted_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id, sent_at);
+        CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(text, guid UNINDEXED, conversation_id UNINDEXED);
+        CREATE TABLE IF NOT EXISTS outbox(
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL,
+          text TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at REAL NOT NULL,
+          sent_at REAL,
+          message_guid TEXT,
+          error TEXT
+        );
+        CREATE TABLE IF NOT EXISTS aliases(
+          alias TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS sync_log(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          at REAL NOT NULL,
+          source TEXT NOT NULL,
+          received INTEGER NOT NULL,
+          inserted INTEGER NOT NULL,
+          duplicates INTEGER NOT NULL,
+          rejected INTEGER NOT NULL,
+          note TEXT
+        );
+        """)
+    }
+
+    // MARK: Import
+
+    /// Adds messages from the Shortcut. Safe to call with the same messages twice: the
+    /// Messages GUID is the primary key, so a repeat is counted as a duplicate.
+    @discardableResult
+    public func importMessages(_ incoming: [IncomingMessage], rejected: Int = 0, source: String) throws -> ImportResult {
+        try queue.sync {
+            var result = ImportResult()
+            result.received = incoming.count + rejected
+            result.rejected = rejected
+            let now = Date().timeIntervalSince1970
+            var touched = Set<String>()
+            try db.transaction {
+                for m in incoming.sorted(by: { $0.date < $1.date }) {
+                    try upsertConversation(m, now: now)
+                    touched.insert(m.conversationID)
+                    if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(m.guid)]).isEmpty == false {
+                        result.duplicates += 1
+                        continue
+                    }
+                    if m.isFromMe, try reconcileSent(m) {
+                        result.reconciled += 1
+                        continue
+                    }
+                    try insert(m, source: source, now: now)
+                    result.inserted += 1
+                }
+                try db.run("""
+                    INSERT INTO sync_log(at, source, received, inserted, duplicates, rejected, note)
+                    VALUES (?, ?, ?, ?, ?, ?, NULL)
+                    """, [.double(now), .text(source), .int(Int64(result.received)), .int(Int64(result.inserted)),
+                          .int(Int64(result.duplicates)), .int(Int64(result.rejected))])
+            }
+            result.conversations = touched.count
+            return result
+        }
+    }
+
+    private func upsertConversation(_ m: IncomingMessage, now: Double) throws {
+        let existing = try db.query("SELECT name, participants, is_group FROM conversations WHERE id = ?", [.text(m.conversationID)]).first
+        var participants = decodeParticipants(existing?["participants"]?.string)
+        for p in m.participants where !participants.contains(p) { participants.append(p) }
+        if !m.isFromMe, m.senderName != nil || m.senderHandle != nil {
+            let sender = Participant(name: m.senderName, handle: m.senderHandle)
+            if !participants.contains(where: { samePerson($0, sender) }) { participants.append(sender) }
+        }
+        let name = m.conversationName ?? existing?["name"]?.string?.nonEmpty
+            ?? participants.map(\.label).joined(separator: ", ")
+        let isGroup = m.isGroup ?? ((existing?["is_group"]?.int ?? 0) == 1 || participants.count > 1)
+        try db.run("""
+            INSERT INTO conversations(id, name, is_group, participants, last_message_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              name = excluded.name,
+              is_group = excluded.is_group,
+              participants = excluded.participants,
+              last_message_at = MAX(COALESCE(conversations.last_message_at, 0), excluded.last_message_at),
+              updated_at = excluded.updated_at
+            """, [.text(m.conversationID), .text(name), .int(isGroup ? 1 : 0), .text(encodeParticipants(participants)),
+                  .double(m.date.timeIntervalSince1970), .double(now)])
+    }
+
+    private func samePerson(_ a: Participant, _ b: Participant) -> Bool {
+        if let h = a.handle, h == b.handle { return true }
+        if let n = a.name, n == b.name { return true }
+        return false
+    }
+
+    private func insert(_ m: IncomingMessage, source: String, now: Double) throws {
+        try db.run("""
+            INSERT INTO messages(guid, conversation_id, sender_name, sender_handle, is_from_me, text, sent_at, service, source, inserted_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, [.text(m.guid), .text(m.conversationID), m.senderName.dbValue, m.senderHandle.dbValue,
+                  .int(m.isFromMe ? 1 : 0), .text(m.text), .double(m.date.timeIntervalSince1970),
+                  m.service.dbValue, .text(source), .double(now)])
+        try db.run("INSERT INTO messages_fts(text, guid, conversation_id) VALUES (?, ?, ?)",
+                   [.text(m.text), .text(m.guid), .text(m.conversationID)])
+    }
+
+    /// If the agent already recorded this outgoing message under a provisional ID, swap
+    /// in the real GUID instead of storing it twice.
+    private func reconcileSent(_ m: IncomingMessage) throws -> Bool {
+        let rows = try db.query("""
+            SELECT guid FROM messages
+            WHERE conversation_id = ? AND is_from_me = 1 AND guid LIKE 'local:%' AND text = ?
+              AND ABS(sent_at - ?) < ?
+            ORDER BY ABS(sent_at - ?) LIMIT 1
+            """, [.text(m.conversationID), .text(m.text), .double(m.date.timeIntervalSince1970),
+                  .double(Self.reconcileWindow), .double(m.date.timeIntervalSince1970)])
+        guard let provisional = rows.first?["guid"]?.string else { return false }
+        try db.run("UPDATE messages SET guid = ?, sent_at = ? WHERE guid = ?",
+                   [.text(m.guid), .double(m.date.timeIntervalSince1970), .text(provisional)])
+        try db.run("UPDATE messages_fts SET guid = ? WHERE guid = ?", [.text(m.guid), .text(provisional)])
+        try db.run("UPDATE outbox SET message_guid = ? WHERE message_guid = ?", [.text(m.guid), .text(provisional)])
+        return true
+    }
+
+    // MARK: Reads
+
+    public func conversations(limit: Int = 200) throws -> [Conversation] {
+        try queue.sync {
+            try db.query("""
+                SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS n,
+                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview
+                FROM conversations c ORDER BY COALESCE(last_message_at, 0) DESC LIMIT ?
+                """, [.int(Int64(limit))]).map(conversation(from:))
+        }
+    }
+
+    public func conversation(id: String) throws -> Conversation? {
+        try queue.sync {
+            try db.query("""
+                SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS n,
+                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview
+                FROM conversations c WHERE id = ?
+                """, [.text(id)]).first.map(conversation(from:))
+        }
+    }
+
+    /// The latest `limit` messages, oldest first.
+    public func messages(conversationID: String, limit: Int = 20, before: Date? = nil) throws -> [Message] {
+        try queue.sync {
+            let rows = try db.query("""
+                SELECT * FROM messages WHERE conversation_id = ? AND sent_at < ?
+                ORDER BY sent_at DESC LIMIT ?
+                """, [.text(conversationID), .double((before ?? .distantFuture).timeIntervalSince1970), .int(Int64(limit))])
+            return rows.map(message(from:)).reversed()
+        }
+    }
+
+    public func myMessages(limit: Int = 200) throws -> [Message] {
+        try queue.sync {
+            try db.query("SELECT * FROM messages WHERE is_from_me = 1 ORDER BY sent_at DESC LIMIT ?",
+                         [.int(Int64(limit))]).map(message(from:))
+        }
+    }
+
+    /// Full-text search over message text; returns matching conversation IDs with a hit count.
+    public func searchText(_ query: String, limit: Int = 10) throws -> [(conversationID: String, hits: Int, snippet: String)] {
+        let terms = query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .filter { $0.count > 1 }.map { "\"\($0)\"" }
+        guard !terms.isEmpty else { return [] }
+        let match = terms.joined(separator: " OR ")
+        return try queue.sync {
+            try db.query("""
+                SELECT conversation_id, COUNT(*) AS hits, MAX(text) AS snippet FROM messages_fts
+                WHERE messages_fts MATCH ? GROUP BY conversation_id ORDER BY hits DESC LIMIT ?
+                """, [.text(match), .int(Int64(limit))]).compactMap { row in
+                guard let id = row["conversation_id"]?.string else { return nil }
+                return (id, row["hits"]?.int ?? 0, row["snippet"]?.string ?? "")
+            }
+        }
+    }
+
+    public func stats() throws -> (conversations: Int, messages: Int, mine: Int) {
+        try queue.sync {
+            let c = try db.query("SELECT COUNT(*) AS n FROM conversations").first?["n"]?.int ?? 0
+            let m = try db.query("SELECT COUNT(*) AS n FROM messages").first?["n"]?.int ?? 0
+            let mine = try db.query("SELECT COUNT(*) AS n FROM messages WHERE is_from_me = 1").first?["n"]?.int ?? 0
+            return (c, m, mine)
+        }
+    }
+
+    /// The newest message time seen from a sync: the Shortcut asks for messages after it.
+    public func syncCursor() throws -> Date? {
+        try queue.sync {
+            try db.query("SELECT MAX(sent_at) AS t FROM messages WHERE guid NOT LIKE 'local:%'").first?["t"]?.double
+                .map { Date(timeIntervalSince1970: $0) }
+        }
+    }
+
+    public struct SyncLogEntry: Identifiable, Hashable, Sendable {
+        public var id: Int
+        public var at: Date
+        public var source: String
+        public var received: Int
+        public var inserted: Int
+        public var duplicates: Int
+        public var rejected: Int
+    }
+
+    public func syncLog(limit: Int = 20) throws -> [SyncLogEntry] {
+        try queue.sync {
+            try db.query("SELECT * FROM sync_log ORDER BY id DESC LIMIT ?", [.int(Int64(limit))]).map {
+                SyncLogEntry(id: $0["id"]?.int ?? 0, at: Date(timeIntervalSince1970: $0["at"]?.double ?? 0),
+                             source: $0["source"]?.string ?? "", received: $0["received"]?.int ?? 0,
+                             inserted: $0["inserted"]?.int ?? 0, duplicates: $0["duplicates"]?.int ?? 0,
+                             rejected: $0["rejected"]?.int ?? 0)
+            }
+        }
+    }
+
+    // MARK: Outbox
+
+    /// Records a message the agent is about to send, and shows it in the conversation at
+    /// once under a provisional ID, so a read right after a send includes it.
+    public func enqueue(conversationID: String, text: String, now: Date = Date()) throws -> OutboxItem {
+        try queue.sync {
+            let id = UUID().uuidString
+            try db.transaction {
+                try db.run("INSERT INTO outbox(id, conversation_id, text, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+                           [.text(id), .text(conversationID), .text(text), .double(now.timeIntervalSince1970)])
+            }
+            return OutboxItem(id: id, conversationID: conversationID, text: text, status: .pending,
+                              createdAt: now, sentAt: nil, messageGUID: nil, error: nil)
+        }
+    }
+
+    public func markSent(outboxID: String, messageGUID: String?, at date: Date = Date()) throws {
+        try queue.sync {
+            try db.transaction {
+                guard let row = try db.query("SELECT * FROM outbox WHERE id = ?", [.text(outboxID)]).first,
+                      let conv = row["conversation_id"]?.string, let text = row["text"]?.string else {
+                    throw Database.DBError(message: "no outbox item \(outboxID)")
+                }
+                if row["status"]?.string == OutboxStatus.sent.rawValue { return }
+                let guid = messageGUID?.nonEmpty ?? "local:\(outboxID)"
+                try db.run("UPDATE outbox SET status = 'sent', sent_at = ?, message_guid = ?, error = NULL WHERE id = ?",
+                           [.double(date.timeIntervalSince1970), .text(guid), .text(outboxID)])
+                if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(guid)]).isEmpty {
+                    let m = IncomingMessage(guid: guid, conversationID: conv, isFromMe: true, text: text, date: date)
+                    try insert(m, source: "agent", now: Date().timeIntervalSince1970)
+                    try db.run("UPDATE conversations SET last_message_at = MAX(COALESCE(last_message_at, 0), ?) WHERE id = ?",
+                               [.double(date.timeIntervalSince1970), .text(conv)])
+                }
+            }
+        }
+    }
+
+    public func markFailed(outboxID: String, error: String) throws {
+        try queue.sync {
+            _ = try db.run("UPDATE outbox SET status = 'failed', error = ? WHERE id = ? AND status != 'sent'",
+                           [.text(error), .text(outboxID)])
+        }
+    }
+
+    public func outbox(limit: Int = 50) throws -> [OutboxItem] {
+        try queue.sync {
+            try db.query("SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?", [.int(Int64(limit))]).map { row in
+                OutboxItem(id: row["id"]?.string ?? "", conversationID: row["conversation_id"]?.string ?? "",
+                           text: row["text"]?.string ?? "",
+                           status: OutboxStatus(rawValue: row["status"]?.string ?? "") ?? .pending,
+                           createdAt: Date(timeIntervalSince1970: row["created_at"]?.double ?? 0),
+                           sentAt: row["sent_at"]?.double.map { Date(timeIntervalSince1970: $0) },
+                           messageGUID: row["message_guid"]?.string, error: row["error"]?.string)
+            }
+        }
+    }
+
+    // MARK: Aliases and state
+
+    public func setAlias(_ alias: String, conversationID: String) throws {
+        try queue.sync {
+            _ = try db.run("INSERT INTO aliases(alias, conversation_id) VALUES (?, ?) ON CONFLICT(alias) DO UPDATE SET conversation_id = excluded.conversation_id",
+                           [.text(alias.lowercased()), .text(conversationID)])
+        }
+    }
+
+    public func removeAlias(_ alias: String) throws {
+        try queue.sync { _ = try db.run("DELETE FROM aliases WHERE alias = ?", [.text(alias.lowercased())]) }
+    }
+
+    public func aliases() throws -> [String: String] {
+        try queue.sync {
+            var out: [String: String] = [:]
+            for row in try db.query("SELECT alias, conversation_id FROM aliases") {
+                if let a = row["alias"]?.string, let c = row["conversation_id"]?.string { out[a] = c }
+            }
+            return out
+        }
+    }
+
+    public func setState(_ key: String, _ value: String?) throws {
+        try queue.sync {
+            if let value {
+                _ = try db.run("INSERT INTO state(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                               [.text(key), .text(value)])
+            } else {
+                _ = try db.run("DELETE FROM state WHERE key = ?", [.text(key)])
+            }
+        }
+    }
+
+    public func state(_ key: String) throws -> String? {
+        try queue.sync { try db.query("SELECT value FROM state WHERE key = ?", [.text(key)]).first?["value"]?.string }
+    }
+
+    /// Deletes every message, conversation and outbox row (Settings > Erase).
+    public func eraseAll() throws {
+        try queue.sync {
+            try db.transaction {
+                for t in ["messages", "messages_fts", "outbox", "aliases", "conversations", "sync_log", "state"] {
+                    try db.run("DELETE FROM \(t)")
+                }
+            }
+        }
+    }
+
+    // MARK: Row mapping
+
+    private func conversation(from row: [String: Database.Value]) -> Conversation {
+        Conversation(id: row["id"]?.string ?? "", name: row["name"]?.string ?? "",
+                     isGroup: (row["is_group"]?.int ?? 0) == 1,
+                     participants: decodeParticipants(row["participants"]?.string),
+                     lastMessageAt: row["last_message_at"]?.double.map { Date(timeIntervalSince1970: $0) },
+                     lastMessagePreview: row["preview"]?.string, messageCount: row["n"]?.int ?? 0)
+    }
+
+    private func message(from row: [String: Database.Value]) -> Message {
+        Message(guid: row["guid"]?.string ?? "", conversationID: row["conversation_id"]?.string ?? "",
+                senderName: row["sender_name"]?.string, senderHandle: row["sender_handle"]?.string,
+                isFromMe: (row["is_from_me"]?.int ?? 0) == 1, text: row["text"]?.string ?? "",
+                date: Date(timeIntervalSince1970: row["sent_at"]?.double ?? 0), source: row["source"]?.string ?? "")
+    }
+
+    private func decodeParticipants(_ s: String?) -> [Participant] {
+        guard let data = s?.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([Participant].self, from: data)) ?? []
+    }
+
+    private func encodeParticipants(_ p: [Participant]) -> String {
+        (try? String(data: JSONEncoder().encode(p), encoding: .utf8)) ?? "[]"
+    }
+}

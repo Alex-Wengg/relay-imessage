@@ -1,0 +1,81 @@
+import XCTest
+@testable import RelayCore
+
+final class MessageStoreTests: XCTestCase {
+    func msg(_ guid: String, _ text: String, fromMe: Bool = false, at t: TimeInterval, chat: String = "chat-1") -> IncomingMessage {
+        IncomingMessage(guid: guid, conversationID: chat, conversationName: "Sam", senderName: fromMe ? nil : "Sam",
+                        senderHandle: fromMe ? nil : "+15550001111", isFromMe: fromMe, text: text,
+                        date: Date(timeIntervalSince1970: t))
+    }
+
+    func testImportTwiceKeepsOneCopy() throws {
+        let store = try MessageStore.inMemory()
+        let batch = [msg("a", "hey", at: 100), msg("b", "yea one sec", fromMe: true, at: 110)]
+        let first = try store.importMessages(batch, source: "import")
+        XCTAssertEqual(first.inserted, 2)
+        let second = try store.importMessages(batch + [msg("c", "ok", at: 120)], source: "sync")
+        XCTAssertEqual(second.inserted, 1)
+        XCTAssertEqual(second.duplicates, 2)
+        XCTAssertEqual(try store.stats().messages, 3)
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.guid), ["a", "b", "c"])
+    }
+
+    func testSentMessageIsReadableAndReconciledWithSync() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "you coming?", at: 1_000)], source: "import")
+        let item = try store.enqueue(conversationID: "chat-1", text: "yea omw")
+        // The Send shortcut returned no GUID: the message is stored under a provisional ID.
+        try store.markSent(outboxID: item.id, messageGUID: nil, at: Date(timeIntervalSince1970: 1_010))
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").last?.text, "yea omw")
+        // The next sync brings the real copy: it replaces the provisional one, no duplicate.
+        let r = try store.importMessages([msg("real-guid", "yea omw", fromMe: true, at: 1_012)], source: "sync")
+        XCTAssertEqual(r.reconciled, 1)
+        XCTAssertEqual(r.inserted, 0)
+        let msgs = try store.messages(conversationID: "chat-1")
+        XCTAssertEqual(msgs.count, 2)
+        XCTAssertEqual(msgs.last?.guid, "real-guid")
+    }
+
+    func testSentWithRealGUIDDedupesAgainstSync() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "hi", at: 1_000)], source: "import")
+        let item = try store.enqueue(conversationID: "chat-1", text: "hello")
+        try store.markSent(outboxID: item.id, messageGUID: "g-1", at: Date(timeIntervalSince1970: 1_010))
+        try store.markSent(outboxID: item.id, messageGUID: "g-1", at: Date(timeIntervalSince1970: 1_010)) // retried callback
+        let r = try store.importMessages([msg("g-1", "hello", fromMe: true, at: 1_010)], source: "sync")
+        XCTAssertEqual(r.duplicates, 1)
+        XCTAssertEqual(try store.stats().messages, 2)
+    }
+
+    func testCursorIgnoresProvisionalRows() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "hi", at: 1_000)], source: "import")
+        let item = try store.enqueue(conversationID: "chat-1", text: "later")
+        try store.markSent(outboxID: item.id, messageGUID: nil, at: Date(timeIntervalSince1970: 5_000))
+        XCTAssertEqual(try store.syncCursor()?.timeIntervalSince1970, 1_000)
+    }
+
+    func testSearchText() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "pizza at 7?", at: 1), msg("b", "ok", at: 2, chat: "chat-2")], source: "import")
+        XCTAssertEqual(try store.searchText("where's the pizza").first?.conversationID, "chat-1")
+    }
+}
+
+final class ImportPayloadTests: XCTestCase {
+    func testParsesShortcutDictionaries() {
+        let items = [
+            #"{"id":"g1","text":"yea","date":"2026-12-16T17:03:00-05:00","from":"","chatId":"c1","chatName":"Sam Lee"}"#,
+            #"{"GUID":"g2","Body":"you free?","Date":"Dec 16, 2026 at 5:04 PM","Author":"Sam Lee","Conversation":"Sam Lee"}"#,
+            #"[{"id":"g3","text":"x","date":"1765922640","isFromMe":true,"chatId":"c1"}]"#,
+            "not json",
+        ]
+        let parsed = ImportPayload.parse(items, ownerNames: ["Alex"])
+        XCTAssertEqual(parsed.messages.count, 3)
+        XCTAssertEqual(parsed.rejected.count, 1)
+        XCTAssertTrue(parsed.messages[0].isFromMe)
+        XCTAssertFalse(parsed.messages[1].isFromMe)
+        XCTAssertEqual(parsed.messages[1].conversationID, "name:Sam Lee")
+        XCTAssertTrue(parsed.messages[2].isFromMe)
+    }
+}
