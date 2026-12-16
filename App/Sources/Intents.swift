@@ -1,19 +1,20 @@
 import AppIntents
 import Foundation
 import RelayCore
+import UserNotifications
 
-/// Called by the Relay Shortcuts. Each takes plain values (text, dates), because a
-/// third-party action can't take the Messages app's own message type as a parameter.
+/// The actions the Relay Messages Shortcut calls. They take and return plain text,
+/// because a third-party action can't take the Messages app's own message type.
 
 struct ImportMessagesIntent: AppIntent {
     static let title: LocalizedStringResource = "Save Messages to Relay"
-    static let description = IntentDescription("Stores messages on this iPhone, in Relay's database. Messages already stored are skipped.")
+    static let description = IntentDescription("Stores messages in Relay's database on this iPhone. Messages already stored are skipped.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "Messages", description: "One dictionary per message: id, text, date, from, chatId, chatName.")
-    var messages: [String]
+    @Parameter(title: "Messages", description: "One dictionary per message: text, date, from, chatId, chatName, members.")
+    var messages: [String]?
 
-    @Parameter(title: "Source", default: "sync")
+    @Parameter(title: "Source", default: "shortcut")
     var source: String
 
     static var parameterSummary: some ParameterSummary {
@@ -22,36 +23,46 @@ struct ImportMessagesIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let store = AppStore.shared
+        let items = messages ?? []
         let owner = (try? store.state("owner.names"))?.split(separator: "\n").map(String.init) ?? []
-        let parsed = ImportPayload.parse(messages, ownerNames: Set(owner))
-        // Keep a few raw items, on the device only, so Setup can show what the Shortcut sent.
-        try? store.setState("debug.lastPayload", messages.prefix(3).joined(separator: "\n\n"))
+        let parsed = ImportPayload.parse(items, ownerNames: Set(owner))
+        // A few raw items stay on the device so Setup can show what the Shortcut sent.
+        try? store.setState("debug.lastPayload", items.prefix(3).joined(separator: "\n\n"))
         try? store.setState("debug.lastRejected", parsed.rejected.prefix(3).joined(separator: "\n\n"))
         let result = try store.importMessages(parsed.messages, rejected: parsed.rejected.count, source: source)
+        try ShortcutBridge.recordImport(store: store, received: items.count, oldest: parsed.messages.map(\.date).min())
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
-        try? store.setState("setup.lastImportSource", source)
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: result.description)
     }
 }
 
-struct SyncStartIntent: AppIntent {
-    static let title: LocalizedStringResource = "Get Relay Sync Start"
-    static let description = IntentDescription("The date to sync from: a few minutes before the newest message Relay has, or 30 days ago on first sync.")
+struct GetSyncWindowIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Relay Sync Window"
+    static let description = IntentDescription("The dates Find Messages should read next: the last 30 days the first time, then only what's new.")
     static let openAppWhenRun = false
 
-    func perform() async throws -> some IntentResult & ReturnsValue<Date> {
-        let cursor = try AppStore.shared.syncCursor()
-        // Overlap by five minutes: messages with equal or late timestamps aren't missed,
-        // and the repeats are dropped as duplicates.
-        let start = cursor.map { $0.addingTimeInterval(-5 * 60) } ?? Date().addingTimeInterval(-30 * 86_400)
-        return .result(value: start)
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
+        return .result(value: ShortcutBridge.json(window))
+    }
+}
+
+struct GetPendingTextIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Relay Text to Send"
+    static let description = IntentDescription("A text you asked Relay to send, with the numbers to send it to, or \"none\".")
+    static let openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let next = try ShortcutBridge.nextSend(store: AppStore.shared)
+        await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
+        return .result(value: next)
     }
 }
 
 struct ConfirmSentIntent: AppIntent {
-    static let title: LocalizedStringResource = "Confirm Relay Message Sent"
-    static let description = IntentDescription("Tells Relay a message it asked for was sent, so the next read includes it.")
+    static let title: LocalizedStringResource = "Confirm Relay Text Sent"
+    static let description = IntentDescription("Tells Relay a text was sent, so the next read of that chat includes it.")
     static let openAppWhenRun = false
 
     @Parameter(title: "Request ID")
@@ -62,6 +73,7 @@ struct ConfirmSentIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try AppStore.shared.markSent(outboxID: requestID, messageGUID: messageID)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NotificationSender.notificationID(requestID)])
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: "ok")
     }

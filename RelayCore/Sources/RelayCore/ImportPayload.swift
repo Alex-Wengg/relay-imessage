@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Parses what the Shortcut hands the app: one JSON object per message (a Shortcuts
@@ -49,17 +50,20 @@ public enum ImportPayload {
             }
             return nil
         }
-        guard let guid = str("id", "guid", "messageguid", "messageid") else { return nil }
         let text = str("text", "body", "content", "message") ?? ""
         guard let dateString = str("date", "sentat", "time", "timestamp"), let date = parseDate(dateString) else { return nil }
 
         let senderName = str("from", "author", "sender", "sendername", "authorname")
         let senderHandle = str("fromhandle", "senderhandle", "authorhandle", "handle")
-        let participants = parseParticipants(obj["participants"] ?? obj["recipients"] ?? obj["members"])
+        var participants = parseMembers(obj["members"])
+        if participants.isEmpty { participants = parseParticipants(obj["participants"] ?? obj["recipients"]) }
         let convName = str("chatname", "conversationname", "displayname", "chat", "conversation")
         var convID = str("chatid", "conversationid", "conversationguid", "chatguid", "chatidentifier")
         if convID == nil { convID = convName.map { "name:\($0)" } ?? senderHandle.map { "handle:\($0)" } }
         guard let conversationID = convID else { return nil }
+        // Shortcuts doesn't expose a message's ID, so one is derived from what can't change.
+        let guid = str("id", "guid", "messageguid", "messageid")
+            ?? derivedID(conversationID: conversationID, date: date, sender: senderName ?? "", text: text)
 
         let isFromMe: Bool
         if let flag = bool(obj["isfromme"] ?? obj["fromme"] ?? obj["outgoing"] ?? obj["sent"]) {
@@ -76,6 +80,64 @@ public enum ImportPayload {
                                isGroup: isGroup, participants: participants,
                                senderName: isFromMe ? nil : senderName, senderHandle: isFromMe ? nil : senderHandle,
                                isFromMe: isFromMe, text: text, date: date, service: str("service"))
+    }
+
+    /// A stable ID for a message: the same message, read again, gives the same ID.
+    public static func derivedID(conversationID: String, date: Date, sender: String, text: String) -> String {
+        let ms = Int64((date.timeIntervalSince1970 * 1000).rounded())
+        let digest = SHA256.hash(data: Data("\(conversationID)\u{1F}\(ms)\u{1F}\(sender)\u{1F}\(text)".utf8))
+        return "h:" + digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The Shortcut's "members": one dictionary per person (name, phones, emails). It can
+    /// arrive as a list, or as text holding the dictionaries one after another.
+    static func parseMembers(_ v: Any?) -> [Participant] {
+        var dicts: [[String: Any]] = []
+        if let arr = v as? [Any] {
+            for x in arr {
+                if let d = x as? [String: Any] { dicts.append(d) }
+                if let s = x as? String { dicts += jsonObjects(in: s) }
+            }
+        } else if let s = v as? String {
+            dicts = jsonObjects(in: s)
+        }
+        var seen = Set<String>()
+        return dicts.compactMap { d in
+            let n = Dictionary(d.map { (normalize($0.key), $0.value) }, uniquingKeysWith: { a, _ in a })
+            func lines(_ k: String) -> [String] {
+                let raw = (n[k] as? [Any])?.compactMap { $0 as? String }.joined(separator: "\n") ?? (n[k] as? String) ?? ""
+                return raw.split(whereSeparator: \.isNewline).compactMap { String($0).trimmingCharacters(in: .whitespaces).nonEmpty }
+            }
+            let name = (n["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+            let handle = lines("phones").first ?? lines("emails").first
+            guard name != nil || handle != nil else { return nil }
+            let key = (handle ?? name ?? "").lowercased()
+            guard seen.insert(key).inserted else { return nil }
+            return Participant(name: name, handle: handle)
+        }
+    }
+
+    /// Top-level JSON objects in text, however they're separated.
+    static func jsonObjects(in s: String) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        let chars = Array(s.utf8)
+        var depth = 0, start = -1, inString = false, escaped = false
+        for (i, c) in chars.enumerated() {
+            if inString {
+                if escaped { escaped = false } else if c == UInt8(ascii: "\\") { escaped = true } else if c == UInt8(ascii: "\"") { inString = false }
+                continue
+            }
+            if c == UInt8(ascii: "\"") { inString = true }
+            else if c == UInt8(ascii: "{") { if depth == 0 { start = i }; depth += 1 }
+            else if c == UInt8(ascii: "}"), depth > 0 {
+                depth -= 1
+                if depth == 0, start >= 0,
+                   let obj = try? JSONSerialization.jsonObject(with: Data(chars[start...i])) as? [String: Any] {
+                    out.append(obj)
+                }
+            }
+        }
+        return out
     }
 
     static func normalize(_ key: String) -> String {

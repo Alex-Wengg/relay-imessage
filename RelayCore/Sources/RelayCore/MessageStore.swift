@@ -112,7 +112,9 @@ public final class MessageStore: @unchecked Sendable {
     private func upsertConversation(_ m: IncomingMessage, now: Double) throws {
         let existing = try db.query("SELECT name, participants, is_group FROM conversations WHERE id = ?", [.text(m.conversationID)]).first
         var participants = decodeParticipants(existing?["participants"]?.string)
-        for p in m.participants where !participants.contains(p) { participants.append(p) }
+        // A full member list (from the Shortcut) replaces what was known; otherwise the
+        // senders seen so far are the members.
+        if !m.participants.isEmpty { participants = m.participants }
         if !m.isFromMe, m.senderName != nil || m.senderHandle != nil {
             let sender = Participant(name: m.senderName, handle: m.senderHandle)
             if !participants.contains(where: { samePerson($0, sender) }) { participants.append(sender) }
@@ -300,6 +302,29 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
+    /// Hands the oldest waiting text to the Shortcut and marks it as taken, so a second run
+    /// can't send it twice. Texts older than `maxAge` are never sent late: they're failed.
+    public func claimNextPending(now: Date = Date(), maxAge: TimeInterval = 120) throws -> OutboxItem? {
+        try queue.sync {
+            try db.transaction {
+                try db.run("UPDATE outbox SET status = 'failed', error = 'not sent in time' WHERE status = 'pending' AND created_at < ?",
+                           [.double(now.timeIntervalSince1970 - maxAge)])
+                guard let row = try db.query("SELECT * FROM outbox WHERE status = 'pending' ORDER BY created_at LIMIT 1").first,
+                      let id = row["id"]?.string else { return nil }
+                try db.run("UPDATE outbox SET status = 'sending' WHERE id = ?", [.text(id)])
+                var item = outboxItem(from: row)
+                item.status = .sending
+                return item
+            }
+        }
+    }
+
+    public func outboxItem(id: String) throws -> OutboxItem? {
+        try queue.sync {
+            try db.query("SELECT * FROM outbox WHERE id = ?", [.text(id)]).first.map(outboxItem(from:))
+        }
+    }
+
     public func markFailed(outboxID: String, error: String) throws {
         try queue.sync {
             _ = try db.run("UPDATE outbox SET status = 'failed', error = ? WHERE id = ? AND status != 'sent'",
@@ -309,15 +334,17 @@ public final class MessageStore: @unchecked Sendable {
 
     public func outbox(limit: Int = 50) throws -> [OutboxItem] {
         try queue.sync {
-            try db.query("SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?", [.int(Int64(limit))]).map { row in
-                OutboxItem(id: row["id"]?.string ?? "", conversationID: row["conversation_id"]?.string ?? "",
-                           text: row["text"]?.string ?? "",
-                           status: OutboxStatus(rawValue: row["status"]?.string ?? "") ?? .pending,
-                           createdAt: Date(timeIntervalSince1970: row["created_at"]?.double ?? 0),
-                           sentAt: row["sent_at"]?.double.map { Date(timeIntervalSince1970: $0) },
-                           messageGUID: row["message_guid"]?.string, error: row["error"]?.string)
-            }
+            try db.query("SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?", [.int(Int64(limit))]).map(outboxItem(from:))
         }
+    }
+
+    private func outboxItem(from row: [String: Database.Value]) -> OutboxItem {
+        OutboxItem(id: row["id"]?.string ?? "", conversationID: row["conversation_id"]?.string ?? "",
+                   text: row["text"]?.string ?? "",
+                   status: OutboxStatus(rawValue: row["status"]?.string ?? "") ?? .pending,
+                   createdAt: Date(timeIntervalSince1970: row["created_at"]?.double ?? 0),
+                   sentAt: row["sent_at"]?.double.map { Date(timeIntervalSince1970: $0) },
+                   messageGUID: row["message_guid"]?.string, error: row["error"]?.string)
     }
 
     // MARK: Aliases and state

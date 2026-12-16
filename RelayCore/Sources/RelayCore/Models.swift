@@ -78,7 +78,8 @@ public struct ImportResult: Equatable, Sendable, CustomStringConvertible {
     }
 }
 
-public enum OutboxStatus: String, Sendable { case pending, sent, failed }
+/// pending: waiting for the Shortcut; sending: the Shortcut took it; sent / failed: done.
+public enum OutboxStatus: String, Sendable { case pending, sending, sent, failed }
 
 public struct OutboxItem: Identifiable, Hashable, Sendable {
     public var id: String

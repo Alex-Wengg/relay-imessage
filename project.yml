@@ -21,6 +21,8 @@ targets:
     sources:
       - App/Sources
       - App/Resources
+      - path: Shortcut/Relay Messages.shortcut
+        buildPhase: resources
     dependencies:
       - package: RelayCore
     info:
