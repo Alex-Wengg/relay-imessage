@@ -289,7 +289,15 @@ with open(unsigned, "wb") as f:
     plistlib.dump(shortcut, f, fmt=plistlib.FMT_BINARY)
 print(f"{len(actions)} actions -> {unsigned}")
 if "--no-sign" not in sys.argv:
-    if os.path.exists(signed):
-        os.remove(signed)  # `shortcuts sign` won't overwrite
-    subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", unsigned, "--output", signed], check=True)
+    # Sign to a new file and move it into place: `shortcuts sign` won't overwrite, and it
+    # fails now and then, which must not leave the app without its shortcut. One retry.
+    fresh = os.path.join(build, f"{NAME} (signed).shortcut")
+    for attempt in range(2):
+        if os.path.exists(fresh):
+            os.remove(fresh)
+        if subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", unsigned, "--output", fresh]).returncode == 0:
+            break
+    else:
+        sys.exit("signing failed twice; the old signed shortcut is untouched")
+    os.replace(fresh, signed)
     print(f"signed -> {signed}")

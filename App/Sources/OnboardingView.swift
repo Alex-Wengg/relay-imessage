@@ -10,12 +10,10 @@ struct OnboardingView: View {
     @State private var step = Step.welcome
     @State private var leftToAdd = false
     @State private var importing = false
-    @State private var test = TestState.idle
     @State private var myNumber = ""
     @StateObject private var voice = VoicePicks()
 
     enum Step: Int, CaseIterable { case welcome, add, allow, automate, voice, done }
-    enum TestState { case idle, running, passed, failed, notificationsOff }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,15 +35,12 @@ struct OnboardingView: View {
             if phase == .active, step == .add, leftToAdd { step = .allow }
         }
         .onChange(of: model.syncCallback) { _, _ in importing = false }
-        .onChange(of: model.backgroundTest) { _, result in if result == .passed { test = .passed } }
         .onAppear {
             if myNumber.isEmpty { myNumber = model.ownerHandle }
             // Setup left half done (Relay closed or updated): pick up where it stopped.
             if step == .welcome, model.lastImportAt != nil, model.shortcutUpToDate { step = .automate }
         }
     }
-
-    var isWaiting: Bool { if case .waiting = model.backgroundTest { true } else { false } }
 
     /// Step 2 needs your own number: the test text to it is what front-loads the
     /// Send Message permission.
@@ -138,35 +133,23 @@ struct OnboardingView: View {
                                 "At the top are its two automations. For each, turn **Enabled** on and **Confirm Before Run** off.",
                                 "Turn **Notify** off too, or you'll see a banner every time it runs.",
                                 "Don't add filters. If one says **Configure \"Title\" to enable this automation**, tap **⊖** next to the filter to remove it.",
-                                "Come back and tap **Test**."])
-            Text("The test sends Relay a notification, the same way a real text is handed over. Allow notifications when asked; they only ever say \"Sending your text…\".")
+                                "Come back, tap **Test**, then lock your phone right away. Unlock and come back to Relay after about 10 seconds."])
+            Text("The test sends Relay a notification, the same way a real text is handed over. iOS runs the automation only while Relay isn't on screen, which is why you lock your phone. Allow notifications when asked; they only ever say \"Sending your text…\".")
                 .font(.subheadline).foregroundStyle(.secondary)
-            switch test {
+            switch model.backgroundTest {
             case .passed: Result(ok: true, text: "The automation ran. Sending works.")
+            case .waiting: Result(ok: true, text: "Now lock your phone. Unlock and come back after about 10 seconds.")
+            case .tooEarly: Result(ok: false, text: "You came back too soon. Tap Test, lock your phone, and wait about 10 seconds.")
             case .failed:
                 Result(ok: false, text: "The notification automation didn't run.")
                 Instruction(items: ["Tap **Open Shortcut**. Look at the first automation, **When I receive a notification**.",
                                     "If it says **Configure… to enable this automation**, tap **⊖** next to the filter.",
                                     "Check **Enabled** is on and **Confirm Before Run** is off.",
-                                    "Come back and tap **Test** again."])
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Or test it with Relay in the background").font(.subheadline.bold())
-                    Text("Tap below, then lock your phone right away. Unlock and come back to Relay after about 10 seconds.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Button(isWaiting ? "Lock your phone now…" : "Test in the background") { model.startBackgroundTest() }
-                        .buttonStyle(.bordered).disabled(isWaiting)
-                    switch model.backgroundTest {
-                    case .passed: Result(ok: true, text: "It ran with Relay in the background.")
-                    case .failed: Result(ok: false, text: "It didn't run in the background either.")
-                    case .tooEarly: Result(ok: false, text: "You came back too soon. Try again and wait about 10 seconds.")
-                    case .idle, .waiting: EmptyView()
-                    }
-                }
-                .padding().background(.gray.opacity(0.1), in: .rect(cornerRadius: 12))
+                                    "Come back, tap **Test** and lock your phone again."])
             case .notificationsOff:
                 Result(ok: false, text: "Notifications are off for Relay, so it can't hand texts to the shortcut.")
                 Button("Open Settings") { model.openNotificationSettings() }
-            case .idle, .running: EmptyView()
+            case .idle: EmptyView()
             }
 
         case .voice:
@@ -210,17 +193,11 @@ struct OnboardingView: View {
             HStack {
                 Button("Open Shortcut") { model.openRelayShortcut() }
                     .buttonStyle(.bordered).controlSize(.large).frame(maxWidth: .infinity)
-                Button(test == .running ? "Testing…" : "Test") {
-                    test = .running
-                    Task {
-                        let passed = await model.testAutomation()
-                        test = passed ? .passed : (model.notifications == .authorized ? .failed : .notificationsOff)
-                    }
-                }
+                Button(model.backgroundTest.isWaiting ? "Lock your phone…" : "Test") { model.startBackgroundTest() }
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
-                .disabled(test == .running)
+                .disabled(model.backgroundTest.isWaiting)
             }
-            Button(test == .passed ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
+            Button(model.backgroundTest == .passed ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
         case .voice:
             Primary("Continue") { voice.save(model); step = .done }
         case .done:

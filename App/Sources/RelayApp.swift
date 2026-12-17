@@ -75,9 +75,13 @@ final class AppModel: ObservableObject {
     /// automation, and the test must not mistake that run for the notification's.
     private var activeSince = Date()
 
-    /// The automation test with Relay in the background: a notification scheduled a few
-    /// seconds out, checked when the user comes back.
-    enum BackgroundTest: Equatable { case idle, waiting(Date), passed, failed, tooEarly }
+    /// The automation test: a notification scheduled a few seconds out while the phone is
+    /// locked, checked when the user comes back. iOS doesn't run "notification from Relay"
+    /// automations while Relay is on screen, so the test has to happen with Relay away.
+    enum BackgroundTest: Equatable {
+        case idle, waiting(Date), passed, failed, tooEarly, notificationsOff
+        var isWaiting: Bool { if case .waiting = self { true } else { false } }
+    }
     @Published var backgroundTest = BackgroundTest.idle
 
     init() {
@@ -243,36 +247,10 @@ final class AppModel: ObservableObject {
 
     /// Posts a notification and waits for the shortcut's automation to run because of it.
     /// That's the same path a real send takes, so a pass means sending will work.
-    func testAutomation() async -> Bool {
-        guard await ensureNotifications() else { return false }
-        // Let the run that opening Relay started finish first, so only the notification's counts.
-        let settle = activeSince.addingTimeInterval(8).timeIntervalSinceNow
-        if settle > 0 { try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000)) }
-        let start = Date()
-        let content = UNMutableNotificationContent()
-        content.title = "Relay"
-        content.body = "Checking that the automation runs…"
-        let center = UNUserNotificationCenter.current()
-        try? await center.add(UNNotificationRequest(identifier: "relay-test", content: content, trigger: nil))
-        relayLog.notice("automation test: notification posted")
-        defer { center.removeDeliveredNotifications(withIdentifiers: ["relay-test"]) }
-        for _ in 0..<60 {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if let ran = date("bridge.lastRunAt"), ran > start {
-                try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
-                relayLog.notice("automation test: passed")
-                reload()
-                return true
-            }
-        }
-        relayLog.error("automation test: the shortcut didn't run within 15 s")
-        return false
-    }
-
     /// Schedules the test notification 5 s out, for the user to lock the phone meanwhile.
     func startBackgroundTest() {
         Task {
-            guard await ensureNotifications() else { backgroundTest = .failed; return }
+            guard await ensureNotifications() else { backgroundTest = .notificationsOff; return }
             let content = UNMutableNotificationContent()
             content.title = "Relay"
             content.body = "Checking that the automation runs…"
@@ -285,8 +263,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// On coming back: did the shortcut run after the notification fired? Checked at once,
-    /// before the "Relay is opened" automation's run can update the time.
+    /// On coming back: did the shortcut run while Relay was away, after the notification
+    /// fired? Coming back starts the "Relay is opened" automation too, so only runs that
+    /// finished more than a second before Relay came back count.
     func checkBackgroundTest() {
         guard case .waiting(let fireAt) = backgroundTest else { return }
         let center = UNUserNotificationCenter.current()
@@ -296,7 +275,9 @@ final class AppModel: ObservableObject {
             return
         }
         center.removeDeliveredNotifications(withIdentifiers: ["relay-test-background"])
-        if let ran = date("bridge.lastRunAt"), ran > fireAt.addingTimeInterval(-1) {
+        let back = Date()
+        let runs = (try? store.syncLog(limit: 20)) ?? []
+        if runs.contains(where: { $0.source == "shortcut" && $0.at > fireAt.addingTimeInterval(-1) && $0.at < back.addingTimeInterval(-1) }) {
             try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
             backgroundTest = .passed
             relayLog.notice("automation test (background): passed")
@@ -323,6 +304,12 @@ final class AppModel: ObservableObject {
         case "synced": syncCallback = .success
         case "sync-failed": syncCallback = .failed(message ?? "The shortcut stopped with an error.")
         case "sync-cancelled": syncCallback = .cancelled
+        case "ran-failed":
+            // A send run directly from Relay failed (e.g. no shortcut by that name): fail the
+            // text now instead of waiting out the timeout.
+            if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value {
+                try? store.markFailed(outboxID: id, error: message ?? "the shortcut stopped with an error")
+            }
         default: break
         }
         reload()
@@ -342,8 +329,16 @@ final class AppModel: ObservableObject {
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @State private var key = ""
-    @State private var testing = false
-    @State private var testFailed = false
+
+    var automationDetail: String {
+        switch model.backgroundTest {
+        case .waiting: "Lock your phone now. Unlock and come back after about 10 seconds."
+        case .failed: "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."
+        case .tooEarly: "You came back too soon. Tap Test, lock your phone, and wait about 10 seconds."
+        case .notificationsOff: "Notifications are off for Relay, so it can't hand texts to the shortcut."
+        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then lock your phone."
+        }
+    }
 
     var body: some View {
         List {
@@ -356,15 +351,12 @@ struct SetupView: View {
                         if model.shortcutProblem != nil { Button("Open Shortcuts") { model.openShortcutsApp() } }
                     }
                 }
-                Check(title: "Automations", ok: model.automationVerifiedAt != nil && !testFailed,
-                      detail: testFailed ? "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."
-                                         : "Sync new texts and send the ones you approve, without opening Shortcuts.") {
+                Check(title: "Automations", ok: model.automationVerifiedAt != nil && model.backgroundTest != .failed,
+                      detail: automationDetail) {
                     HStack {
-                        Button(testing ? "Testing…" : "Test") {
-                            testing = true
-                            Task { testFailed = !(await model.testAutomation()); testing = false }
-                        }.disabled(testing)
-                        if testFailed { Button("Open Shortcuts") { model.openShortcutsApp() } }
+                        Button(model.backgroundTest.isWaiting ? "Lock your phone now…" : "Test") { model.startBackgroundTest() }
+                            .disabled(model.backgroundTest.isWaiting)
+                        if model.backgroundTest == .failed { Button("Open Shortcuts") { model.openShortcutsApp() } }
                     }
                 }
                 Check(title: "Notifications", ok: model.notifications == .authorized,

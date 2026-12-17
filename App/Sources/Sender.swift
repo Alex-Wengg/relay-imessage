@@ -1,16 +1,36 @@
 import Foundation
 import RelayCore
 import Security
+import UIKit
 import UserNotifications
 
-/// Sends through the Relay Messages Shortcut without leaving the app: a local
-/// notification fires the Shortcut's "notification from Relay" automation, which takes the
-/// text from Relay, sends it with Messages and confirms. The notification says only that
-/// a text is being sent, never what it says.
+/// Sends through the Relay Messages Shortcut. With Relay in the background (the glasses
+/// case), a local notification fires the Shortcut's "notification from Relay" automation,
+/// which takes the text from Relay, sends it with Messages and confirms, without leaving
+/// anything on screen. The notification says only that a text is being sent, never what.
+/// iOS doesn't run that automation while Relay is on screen, so then Relay runs the
+/// shortcut directly: Shortcuts opens for a moment and comes back.
 final class NotificationSender: MessageSender {
     static func notificationID(_ outboxID: String) -> String { "send-\(outboxID)" }
 
     func send(_ item: OutboxItem) async throws -> String? {
+        let onScreen = await MainActor.run { UIApplication.shared.applicationState == .active }
+        if onScreen {
+            var c = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")!
+            c.queryItems = [URLQueryItem(name: "name", value: AppModel.shortcutName),
+                            URLQueryItem(name: "x-success", value: "relay://ran"),
+                            URLQueryItem(name: "x-error", value: "relay://ran-failed?id=\(item.id)")]
+            if let url = c.url { await MainActor.run { UIApplication.shared.open(url) } }
+            relayLog.notice("send: Relay on screen, running the shortcut directly: \(item.id, privacy: .public)")
+            do {
+                let guid = try await ShortcutBridge.waitForSend(store: AppStore.shared, id: item.id, timeout: 30)
+                relayLog.notice("send done: \(item.id, privacy: .public)")
+                return guid
+            } catch {
+                relayLog.error("send failed: \(item.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                throw error
+            }
+        }
         let content = UNMutableNotificationContent()
         content.title = "Relay"
         content.body = "Sending your text…"
