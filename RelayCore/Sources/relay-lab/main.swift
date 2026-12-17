@@ -43,6 +43,9 @@ func snapshot(to path: String, request: String?, again: Bool, important: Bool, e
     if eval == "core" { await lab.runCore() }
     if eval == "phone" { await lab.runPhone() }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
+    if args.contains("--usage"), let r = lab.tries.first?.result {
+        print("tokens in \(r.usage.prompt) out \(r.usage.completion) · calls \(r.modelCalls) · resolve \(Int(r.timings.resolveMs)) ms · model \(r.timings.modelMs.map { Int($0) }) ms · send \(Int(r.timings.sendMs ?? 0)) ms · total \(Int(r.timings.totalMs)) ms · \(r.message ?? r.text)")
+    }
     if let error = lab.error { FileHandle.standardError.write(Data("lab error: \(error)\n".utf8)) }
     let size = NSSize(width: 1320, height: 820)
     let host = NSHostingView(rootView: LabView().environmentObject(lab).frame(width: size.width, height: size.height)
