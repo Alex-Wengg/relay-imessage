@@ -8,14 +8,16 @@ public enum ShortcutBridge {
     // MARK: Sync windows
 
     /// A date range for Find Messages. The first one reads a small slice: the newest
-    /// messages, of which at most `perChat` per chat are kept. Later ones read only
-    /// what's new since the newest stored message.
+    /// messages, from which only the `chats` most recent chats are kept, `perChat` each.
+    /// Later ones read only what's new since the newest stored message. The Shortcut looks
+    /// up members (Contacts) for at most `chats` chats a run.
     public struct Window: Codable, Equatable {
         public var kind: String
         public var start: Date
         public var end: Date
         public var limit: Int
         public var perChat: Int?
+        public var chats: Int?
     }
 
     /// Setup reads this many of the newest messages and keeps this many per chat: Ben's
@@ -23,6 +25,12 @@ public enum ShortcutBridge {
     public static let firstLimit = 150
     public static let firstPerChat = 10
     public static let firstSyncDays: Double = 30
+    /// Most people text a few people: setup keeps the most recent chats only. Others
+    /// join when a new message arrives in them. It also keeps the Shortcut's Contacts
+    /// lookups small; Shortcuts refuses to hand an app hundreds of contacts.
+    public static let firstChats = 15
+    /// Chats whose members a later sync looks up, at most.
+    public static let newChats = 30
     /// Later syncs read everything new, up to this many at once.
     public static let newLimit = 300
     /// Re-read a few minutes before the newest stored message: messages with equal or
@@ -33,10 +41,10 @@ public enum ShortcutBridge {
         let window: Window
         if let cursor = try store.syncCursor() {
             window = Window(kind: "new", start: cursor.addingTimeInterval(-overlap), end: now.addingTimeInterval(3600),
-                            limit: newLimit, perChat: nil)
+                            limit: newLimit, perChat: nil, chats: newChats)
         } else {
             window = Window(kind: "first", start: now.addingTimeInterval(-firstSyncDays * 86_400), end: now.addingTimeInterval(3600),
-                            limit: firstLimit, perChat: firstPerChat)
+                            limit: firstLimit, perChat: firstPerChat, chats: firstChats)
         }
         try save(window, "sync.window", store)
         return window
@@ -46,15 +54,19 @@ public enum ShortcutBridge {
     public static func json(_ w: Window) -> String {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return encode(["kind": w.kind, "start": iso.string(from: w.start), "end": iso.string(from: w.end), "limit": String(w.limit)])
+        return encode(["kind": w.kind, "start": iso.string(from: w.start), "end": iso.string(from: w.end), "limit": String(w.limit),
+                       "chats": String(w.chats ?? newChats)])
     }
 
     /// The messages to store from what the Shortcut read: on the first sync, the newest
-    /// `perChat` of each chat; after that, all of them.
+    /// `perChat` of each of the `chats` most recent chats; after that, all of them.
     public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
-        guard let perChat = try load(Window.self, "sync.window", store)?.perChat else { return messages }
-        return Dictionary(grouping: messages, by: \.conversationID).values
-            .flatMap { $0.sorted { $0.date > $1.date }.prefix(perChat) }
+        guard let w = try load(Window.self, "sync.window", store), let perChat = w.perChat else { return messages }
+        let byChat = Dictionary(grouping: messages, by: \.conversationID).values
+            .map { $0.sorted { $0.date > $1.date } }
+            .sorted { $0[0].date > $1[0].date }
+        return byChat.prefix(w.chats ?? byChat.count)
+            .flatMap { $0.prefix(perChat) }
             .sorted { $0.date < $1.date }
     }
 

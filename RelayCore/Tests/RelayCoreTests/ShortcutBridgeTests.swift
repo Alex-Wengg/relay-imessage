@@ -100,6 +100,21 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertNotEqual(try ShortcutBridge.queueSetupTest(store: store, to: "+1 647 555 0199").id, item.id, "a new number gets its own test")
     }
 
+    func testFirstSyncKeepsOnlyTheMostRecentChats() throws {
+        let store = try MessageStore.inMemory()
+        let now = Date()
+        let w = try ShortcutBridge.nextWindow(store: store, now: now)
+        XCTAssertEqual(w.chats, ShortcutBridge.firstChats)
+        XCTAssertTrue(ShortcutBridge.json(w).contains("\"chats\":\"\(ShortcutBridge.firstChats)\""), "the Shortcut reads the cap")
+        // 20 chats, chat i last active i minutes ago.
+        let msgs = (0..<20).flatMap { i in (0..<2).map { j in
+            IncomingMessage(guid: "c\(i)-\(j)", conversationID: "c\(i)", isFromMe: false, text: "hi",
+                            date: now.addingTimeInterval(Double(-i * 60 - j))) } }
+        let kept = try ShortcutBridge.messagesToKeep(msgs.shuffled(), store: store)
+        XCTAssertEqual(Set(kept.map(\.conversationID)), Set((0..<ShortcutBridge.firstChats).map { "c\($0)" }))
+        XCTAssertEqual(kept.count, ShortcutBridge.firstChats * 2)
+    }
+
     func testAllMessagesInOneTextAreSplit() throws {
         let a = #"{"text":"see you at 6","date":"1765900000","from":"Mom","chatId":"c1","chatName":"","members":"{\"name\":\"Mom\",\"phones\":\"+1 416 555 0100\"}"}"#
         let b = #"{"text":"ok","date":"1765900060","from":"","chatId":"c1","chatName":"","members":""}"#
