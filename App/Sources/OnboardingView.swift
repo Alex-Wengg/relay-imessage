@@ -43,6 +43,10 @@ struct OnboardingView: View {
         }
     }
 
+    /// Step 2 needs your own number: the test text to it is what front-loads the
+    /// Send Message permission.
+    var numberIsValid: Bool { myNumber.filter(\.isNumber).count >= 10 }
+
     // MARK: Steps
 
     @ViewBuilder var content: some View {
@@ -76,10 +80,10 @@ struct OnboardingView: View {
                     .textContentType(.telephoneNumber)
                     .keyboardType(.phonePad)
                     .textFieldStyle(.roundedBorder)
-                Text(myNumber.isEmpty
-                     ? "Without it, Shortcuts will ask once more the first time Relay sends a text."
-                     : "The test text makes Shortcuts ask for sending now, so it never interrupts you later.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(numberIsValid || myNumber.isEmpty
+                     ? "Needed: Relay texts this number once, so Shortcuts asks for sending now and never interrupts you later."
+                     : "Enter your full number, with area code.")
+                    .font(.caption).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
             }
             Text("Shortcuts will ask to share your messages with Relay and to send a text. Tap **Always Allow** each time; it asks only this once.")
             PromptPreview()
@@ -166,7 +170,7 @@ struct OnboardingView: View {
                     importing = true
                     model.startFirstRun(handle: myNumber)
                 }
-                .disabled(importing)
+                .disabled(importing || !numberIsValid)
             }
         case .automate:
             HStack {
