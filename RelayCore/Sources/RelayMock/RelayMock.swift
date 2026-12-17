@@ -53,6 +53,11 @@ public enum MockChats {
         "Work crew", "Brunch club", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "José 🌮",
     ]
 
+    /// For the lab's list, for you to read: which mock chats are formal. Every other chat is
+    /// casual, except the automated ones. Relay never sees these.
+    public static let formal: Set<String> = ["Dana Whitfield", "+1 (416) 555-0142", "Morgan Ellis"]
+    public static let automated: Set<String> = ["48213"]
+
     /// The number every mock member's texts go to, as on a phone: every member is you.
     public static let owner = "+16475550123"
     public static let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

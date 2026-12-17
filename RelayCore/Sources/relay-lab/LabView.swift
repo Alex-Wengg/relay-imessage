@@ -90,10 +90,19 @@ struct ChatList: View {
                 Spacer()
                 if let at = c.lastMessageAt { Text(RelativeTime.describe(at, now: Date())).font(.caption).foregroundStyle(.secondary) }
             }
-            Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 6) {
+                register(c.name)
+                Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func register(_ name: String) -> some View {
+        if MockChats.formal.contains(name) { Tag(text: "formal", color: .purple) }
+        else if MockChats.automated.contains(name) { Tag(text: "automated", color: .gray) }
+        else { Tag(text: "casual", color: .gray) }
     }
 }
 
