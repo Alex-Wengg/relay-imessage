@@ -120,7 +120,18 @@ final class Lab: ObservableObject {
 
     // MARK: Trying a request
 
+    /// The chat the reply would go to, when it already has a reply: the user's text is
+    /// its newest. One reply per text; Undo, or a new text from them, opens it again.
+    var alreadyReplied: Conversation? {
+        let text = replyRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let store, let recorder, let shortcut,
+              let c = Agent(store: store, model: recorder, sender: shortcut).target(for: text),
+              (try? store.messages(conversationID: c.id, limit: 1))?.last?.isFromMe == true else { return nil }
+        return c
+    }
+
     func runReply() async {
+        guard alreadyReplied == nil else { return }
         await run(replyRequest, kind: .reply)
         replyRequest = Self.replyDefault
     }

@@ -186,7 +186,12 @@ struct TryPane: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await lab.runReply() } }
                     Button("Run") { Task { await lab.runReply() } }
-                        .disabled(lab.busy != nil || lab.replyRequest.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(lab.busy != nil || lab.replyRequest.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || lab.alreadyReplied != nil)
+                }
+                if let c = lab.alreadyReplied {
+                    Text("Already replied to \(c.name). Undo it to try again.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(10)

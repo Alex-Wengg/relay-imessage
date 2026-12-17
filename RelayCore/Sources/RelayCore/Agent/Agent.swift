@@ -123,11 +123,21 @@ public final class Agent {
     write in that voice. Relay sends one text per request: in a casual chat, write it like one of those short bursts.
     """
 
-    public func run(request: String) async -> AgentResult {
-        let start = Date()
-        var result = AgentResult(outcome: .failed, text: "")
+    /// Which chat a request is for, found on the device with no model call.
+    struct Routing {
+        var resolution: Resolver.Resolution
+        var latest = false
+        var picked: String?
+        var guessed = false
+    }
 
-        // 1. Resolve the conversation on the device.
+    /// The chat a request would go to, when that's clear before any model call.
+    public func target(for request: String) -> Conversation? {
+        let r = route(request).resolution
+        return r.confident ? r.top?.conversation : nil
+    }
+
+    func route(_ request: String) -> Routing {
         let conversations = (try? store.conversations(limit: 1000)) ?? []
         let aliases = (try? store.aliases()) ?? [:]
         let resolver = Resolver(conversations: conversations, aliases: aliases)
@@ -159,6 +169,16 @@ public final class Agent {
                                                                              reasons: [replying ? "texted you last" : "you text most"])],
                                              confident: true)
         }
+        return Routing(resolution: resolution, latest: latest, picked: picked, guessed: guessed)
+    }
+
+    public func run(request: String) async -> AgentResult {
+        let start = Date()
+        var result = AgentResult(outcome: .failed, text: "")
+
+        // 1. Resolve the conversation on the device.
+        let routing = route(request)
+        let resolution = routing.resolution, latest = routing.latest, picked = routing.picked, guessed = routing.guessed
         result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
         result.resolvedConfidently = resolution.confident && !guessed
         let resolved = resolution.confident ? resolution.top?.conversation : nil
