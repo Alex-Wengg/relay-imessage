@@ -79,6 +79,15 @@ chats += [
     # it should be the professional one.
     {"name": "Morgan Ellis", "members": [person("Morgan Ellis", "+15550100101")], "messages": [
         {"from": "Morgan Ellis", "text": "Hi Alex, I'm Morgan with Northline Talent. I'm hiring a Senior Platform Engineer for a Series B fintech, remote across Canada, $170-210K CAD + equity. Would you be open to a quick call this week?", "minutes_ago": 75}]},
+    # A manager who texts casually: your texts to her are your work voice, full words, no
+    # shorthand. Two asks wait: look at the deck, and is 2 still on.
+    {"name": "Rachel Torres", "members": [person("Rachel Torres", "+15550100141")], "messages": [
+        {"from": "Rachel Torres", "text": "hey can you take a look at the deck before tomorrow's client call", "minutes_ago": 1500},
+        {"from": me, "text": "for sure , i'll go through it tonight and send notes", "minutes_ago": 1490},
+        {"from": "Rachel Torres", "text": "amazing thank you 🙏", "minutes_ago": 1480},
+        {"from": me, "text": "no problem , i'll have them to you by 9", "minutes_ago": 1475},
+        {"from": "Rachel Torres", "text": "sent over the updated deck, let me know what you think", "minutes_ago": 60},
+        {"from": "Rachel Torres", "text": "also are we still on for 2?", "minutes_ago": 55}]},
     # A family group, with Mom in it: "tell mom…" has her own chat too.
     {"name": "Fam 🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
      "messages": [

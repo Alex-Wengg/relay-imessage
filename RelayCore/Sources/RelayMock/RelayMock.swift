@@ -50,12 +50,12 @@ public enum MockChats {
     /// The lab's "Important" order: the two voice chats first, then the rest.
     public static let important = [
         "Mom", "Dana Whitfield", "Jordan Reyes", "Jonathan Smith", "Tia Brooks", "Sam Lee", "Sam Ortiz",
-        "Work crew", "Brunch club", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "José 🌮",
+        "Work crew", "Brunch club", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "Rachel Torres", "José 🌮",
     ]
 
     /// For the lab's list, for you to read: which mock chats are formal. Every other chat is
     /// casual. Relay never sees these.
-    public static let formal: Set<String> = ["Dana Whitfield", "+1 (416) 555-0142", "Morgan Ellis"]
+    public static let formal: Set<String> = ["Dana Whitfield", "+1 (416) 555-0142", "Morgan Ellis", "Rachel Torres"]
 
     /// The number every mock member's texts go to, as on a phone: every member is you.
     public static let owner = "+16475550123"
