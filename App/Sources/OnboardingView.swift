@@ -165,7 +165,7 @@ struct OnboardingView: View {
 
         case .voice:
             Header(number: 4, title: "Teach Relay your voice",
-                   text: "Relay picked a chat where you text casually and one where you're professional. Change either if it guessed wrong.")
+                   text: "Relay picked a chat where you text casually and one where you're professional. Change either if it guessed wrong, then have the AI write a guide to each voice.")
             VoiceStepView(picks: voice)
 
         case .done:

@@ -134,7 +134,10 @@ public final class Agent {
 
         // 2. One fresh prompt with everything the model needs.
         let topRegister: Register? = resolved == nil ? nil : await register(of: resolved!)
-        var messages: [ChatMessage] = [.system(Self.systemPrompt),
+        // The voice guide for this chat's register goes in the system prompt.
+        let guide = topRegister.flatMap { Register.guide($0, store: store) }
+        let system = Self.systemPrompt + (topRegister.map { Register.voiceSection($0, guide: guide) } ?? "")
+        var messages: [ChatMessage] = [.system(system),
                                        .user(prompt(request: request, resolution: resolution, question: question, register: topRegister))]
 
         // 3. At most a few model calls; usually one.

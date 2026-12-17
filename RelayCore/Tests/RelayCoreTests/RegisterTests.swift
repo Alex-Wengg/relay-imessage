@@ -66,6 +66,47 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(sender.sent.count, 1)
     }
 
+    func testTheAIWritesAVoiceGuideFromThePickedChat() async throws {
+        let model = ScriptedModel([ModelResponse(text: "Here's the guide:\n- lowercase, no end punctuation\n• says \"ppl\" and \"lmao\"\n", toolCalls: [])])
+        let guide = try await Register.writeGuide(register: .casual, examples: ["ppl r wild lmao", "omw"], model: model)
+        XCTAssertEqual(guide, "- lowercase, no end punctuation\n- says \"ppl\" and \"lmao\"", "only the guide's lines are kept")
+        let sent = model.calls[0]
+        XCTAssertTrue(sent[0].content!.contains("Describe habits, not content"))
+        XCTAssertTrue(sent[1].content!.contains("- ppl r wild lmao"))
+        XCTAssertTrue(sent[1].content!.contains("a friend"))
+    }
+
+    func testAGuideCountsOnlyForTheChatItWasWrittenFrom() throws {
+        let store = try makeStore()
+        try Register.setReferences(casual: "sam", professional: nil, store: store)
+        try Register.setGuide("- lowercase", for: .casual, from: "sam", store: store)
+        XCTAssertEqual(Register.guide(.casual, store: store), "- lowercase")
+        XCTAssertNil(Register.guide(.professional, store: store))
+        try Register.setReferences(casual: "john", professional: nil, store: store)
+        XCTAssertNil(Register.guide(.casual, store: store), "written for Sam's chat, not John's")
+        XCTAssertEqual(Register.guide(.casual, from: "sam", store: store), "- lowercase", "kept in case Sam is picked again")
+    }
+
+    func testTheGuideGoesInTheSystemPromptForChatsInItsRegister() async throws {
+        let store = try makeStore()
+        try Register.setReferences(casual: "sam", professional: nil, store: store)
+        try Register.setGuide("- writes 'ppl' and 'lmao'", for: .casual, from: "sam", store: store)
+        try Register.setLabel(.professional, for: "john", store: store)
+
+        let toMom = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
+        _ = await Agent(store: store, model: toMom, sender: FakeSender()).run(request: "tell mom im on my way")
+        let system = toMom.calls[0][0]
+        XCTAssertEqual(system.role, .system)
+        XCTAssertTrue(system.content!.hasPrefix(Agent.systemPrompt), "the fixed part first")
+        XCTAssertTrue(system.content!.contains("The user's casual voice"))
+        XCTAssertTrue(system.content!.contains("- writes 'ppl' and 'lmao'"), "Mom's chat is casual: it gets the casual guide")
+        XCTAssertFalse(toMom.calls[0][1].content!.contains("ppl"), "the guide isn't repeated in the user message")
+
+        let toJohn = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "On my way.")])])
+        _ = await Agent(store: store, model: toJohn, sender: FakeSender()).run(request: "tell john im on my way")
+        XCTAssertEqual(toJohn.calls[0][0].content, Agent.systemPrompt, "a professional chat, and no professional guide yet")
+    }
+
     func testDetect() {
         let formal = ["Hi Dana, thanks for setting it up.", "Sounds good, thank you.", "Thursday at 11 works for me. Thanks for letting me know."]
         XCTAssertEqual(Register.detect(formal.enumerated().map { msg("d", $1, mine: true, Double($0)) }), .professional)

@@ -216,10 +216,75 @@ public enum Register: String, Sendable, CaseIterable {
         return out
     }
 
+    // MARK: Voice guides
+
+    /// For each register, a few lines the model wrote from the user's texts in the chat
+    /// they picked for it, on how they write there. Every reply in that register gets it
+    /// in its system prompt. Kept with the chat it came from, so a guide written for an
+    /// earlier pick is never used.
+    public static func guideKey(_ r: Register) -> String { "voice.guide.\(r.rawValue)" }
+    public static func guideSourceKey(_ r: Register) -> String { "voice.guide.\(r.rawValue).from" }
+    public static let guideTextLimit = 20
+
+    /// The guide for this register, if it was written from the chat picked for it now.
+    public static func guide(_ r: Register, store: MessageStore) -> String? {
+        guard let ref = (try? store.state(referenceKey(r))) ?? nil else { return nil }
+        return guide(r, from: ref, store: store)
+    }
+
+    /// The guide for this register, if it was written from this chat.
+    public static func guide(_ r: Register, from conversationID: String, store: MessageStore) -> String? {
+        guard ((try? store.state(guideSourceKey(r))) ?? nil) == conversationID,
+              let text = (try? store.state(guideKey(r))) ?? nil, !text.isEmpty else { return nil }
+        return text
+    }
+
+    public static func setGuide(_ text: String?, for r: Register, from conversationID: String?, store: MessageStore) throws {
+        try store.setState(guideKey(r), text)
+        try store.setState(guideSourceKey(r), text == nil ? nil : conversationID)
+    }
+
+    /// The model writes the guide from up to 20 of the user's texts in the picked chat.
+    public static func writeGuide(register: Register, examples: [String], model: ModelClient) async throws -> String {
+        let who = register == .casual ? "a friend or family member" : "a professional contact, like a recruiter or a client"
+        let texts = examples.prefix(guideTextLimit).map { "- \($0)" }.joined(separator: "\n")
+        let r = try await model.complete(messages: [
+            .system(guideSystemPrompt(register)),
+            .user("The user's texts to \(who), newest first:\n\(texts)"),
+        ], tools: [])
+        return cleanGuide(r.text ?? "")
+    }
+
+    static func guideSystemPrompt(_ r: Register) -> String {
+        """
+        You write a short guide so another writer can text exactly like this person in their \(r.rawValue) chats. \
+        Write 4 to 7 lines, each starting with "- ". Cover only what the texts show: capitalization, ending \
+        punctuation, greetings and sign-offs, the slang and short forms they use (quote them), emoji and laughs, \
+        how long their texts are, and their tone. Describe habits, not content: no names, places, plans or other \
+        facts from the texts. Typos aren't habits: leave them out. Output only the lines.
+        """
+    }
+
+    static func cleanGuide(_ s: String) -> String {
+        let lines = s.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let bullets = lines.filter { $0.hasPrefix("-") || $0.hasPrefix("•") }
+            .map { "- " + $0.dropFirst().trimmingCharacters(in: .whitespaces) }
+        return (bullets.isEmpty ? lines : bullets).prefix(8).joined(separator: "\n")
+    }
+
+    /// The system prompt for writing as the user in one register: the guide, when
+    /// there is one, after the fixed instructions.
+    public static func voiceSection(_ r: Register, guide: String?) -> String {
+        guard let guide else { return "" }
+        return "\n\nThe user's \(r.rawValue) voice, written from their texts in a chat they picked as their \(r.rawValue) voice. "
+            + "Where it differs from their own texts in the chat you're writing to, their texts win:\n\(guide)"
+    }
+
     /// The same request in one of the user's voices, for the setup screen. With no
     /// examples for this register, it's the user's general voice, cleaned up for a
     /// professional contact.
-    public static func preview(_ request: String, register: Register, examples: [String], model: ModelClient) async throws -> String {
+    public static func preview(_ request: String, register: Register, examples: [String], guide: String? = nil,
+                               model: ModelClient) async throws -> String {
         var prompt = ""
         if examples.isEmpty {
             prompt = "The user has no professional texts yet. Write it in plain, polished English: full sentences, capitalized, no slang, no emoji.\n"
@@ -229,7 +294,8 @@ public enum Register: String, Sendable, CaseIterable {
         }
         prompt += "\nWrite this as one text message from the user to \(register == .professional ? "a professional contact (a recruiter)" : "a close friend"): \"\(request)\""
         let r = try await model.complete(messages: [
-            .system("You write one iMessage as the user. Match their texts exactly: casing, punctuation, spelling variants, slang, emoji habits and length. Don't add facts. Output only the message."),
+            .system("You write one iMessage as the user. Match their texts exactly: casing, punctuation, spelling variants, slang, emoji habits and length. Don't add facts. Output only the message."
+                    + voiceSection(register, guide: guide)),
             .user(prompt),
         ], tools: [])
         return (r.text ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\"“” \n"))

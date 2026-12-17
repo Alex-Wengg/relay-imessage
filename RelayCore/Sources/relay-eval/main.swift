@@ -3,7 +3,7 @@ import RelayCore
 
 // relay-eval: runs the agent against made-up chats through OpenRouter.
 //
-//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients]
+//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice]
 //
 // Eval 1 (hide one reply): for each chat, hide the user's last text, have the model turn
 // it into a terse spoken command, run the agent on that command, and compare the agent's
@@ -28,7 +28,7 @@ while let a = args.next() {
     case "--fixture": fixturePath = args.next() ?? fixturePath
     case "--only": only = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -278,6 +278,27 @@ final class MockShortcut: MessageSender {
         sent.append((chat, obj["text"] as? String ?? "", obj["to"] as? [String] ?? [], Date()))
         try store.markSent(outboxID: id, messageGUID: nil)
         return nil
+    }
+}
+
+if only == "voice" {
+    print("\nEval 5: the AI writes a guide to each voice, then the same text both ways")
+    let store = try makeStore()
+    let picks = Register.guess(store: store)
+    // Names in the chats must not leak into a guide: it describes habits, not content.
+    let names = Set(fixture.conversations.flatMap { c in c.participants.compactMap(\.name) + [c.name] }
+        .flatMap { $0.split(separator: " ").map { $0.lowercased() } }.filter { $0.count >= 3 })
+    for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] {
+        guard let conv else { print("\(r.rawValue): no pick"); continue }
+        let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
+        let t0 = Date()
+        let guide = try await Register.writeGuide(register: r, examples: Array(mine), model: client)
+        let ms = Date().timeIntervalSince(t0) * 1000
+        let leaked = names.filter { guide.lowercased().contains($0) }
+        print("\n\(r.rawValue): \(conv.name), \(mine.count) of the user's texts, guide in \(Int(ms)) ms\(leaked.isEmpty ? "" : "   LEAKED NAMES: \(leaked.sorted())")")
+        print(guide)
+        let text = try await Register.preview("running 10 min late", register: r, examples: Array(mine), guide: guide, model: client)
+        print("\"running 10 min late\" -> \(text)")
     }
 }
 

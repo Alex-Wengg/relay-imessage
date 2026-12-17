@@ -8,6 +8,8 @@ import SwiftUI
     @Published private(set) var professional: Conversation?
     @Published private(set) var cards: [Register: [String]] = [:]
     @Published private(set) var counts: [Register: Int] = [:]
+    /// The AI-written guide to each voice, for the chat picked now.
+    @Published private(set) var guides: [Register: String] = [:]
     @Published var previews: [Register: String] = [:]
     @Published var previewing = false
     @Published var previewError: String?
@@ -31,11 +33,15 @@ import SwiftUI
         let mine = texts(r, model)
         cards[r] = Register.card(mine, typos: TypoChecker.check)
         counts[r] = mine.count
+        guides[r] = conv.flatMap { Register.guide(r, from: $0.id, store: model.store) }
         previews = [:]
     }
 
+    /// Saves the picks, and has the AI write the guide for any pick that has none yet.
     func save(_ model: AppModel) {
         try? Register.setReferences(casual: casual?.id, professional: professional?.id, store: model.store)
+        let missing = Register.allCases.filter { conversation($0) != nil && guides[$0] == nil && !texts($0, model).isEmpty }
+        if !missing.isEmpty, !previewing { Task { await write(model, preview: false) } }
     }
 
     /// The user's own texts in the picked chat, newest first.
@@ -46,9 +52,11 @@ import SwiftUI
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
-    /// The same text in both voices. Up to 8 of the user's texts from each picked chat
-    /// go to the model, with zero data retention.
-    func runPreview(_ model: AppModel) async {
+    /// The AI reads up to 20 of the user's texts from each picked chat (zero data
+    /// retention) and writes a guide to that voice, saved on the phone; every reply in
+    /// that register gets it in its system prompt. Then the same text in both voices,
+    /// from the guides.
+    func write(_ model: AppModel, preview: Bool = true) async {
         guard let client = model.makeModelClient() else {
             previewError = "Add an OpenRouter key in Setup to see this."
             return
@@ -57,13 +65,28 @@ import SwiftUI
         previewError = nil
         defer { previewing = false }
         let casualTexts = texts(.casual, model), proTexts = texts(.professional, model)
+        let picked: [Register: String] = [.casual: casual?.id, .professional: professional?.id].compactMapValues { $0 }
         do {
-            async let c = Register.preview(Self.previewRequest, register: .casual, examples: casualTexts, model: client)
-            async let p = Register.preview(Self.previewRequest, register: .professional, examples: proTexts, model: client)
+            async let cg = Self.guide(.casual, casualTexts, client)
+            async let pg = Self.guide(.professional, proTexts, client)
+            let written: [Register: String?] = try await [.casual: cg, .professional: pg]
+            for (r, text) in written {
+                // Skip a guide for a chat the user changed away from while it was being written.
+                guard let text, let id = picked[r], conversation(r)?.id == id else { continue }
+                try? Register.setGuide(text, for: r, from: id, store: model.store)
+                guides[r] = text
+            }
+            guard preview else { return }
+            async let c = Register.preview(Self.previewRequest, register: .casual, examples: casualTexts, guide: guides[.casual], model: client)
+            async let p = Register.preview(Self.previewRequest, register: .professional, examples: proTexts, guide: guides[.professional], model: client)
             previews = try await [.casual: c, .professional: p]
         } catch {
             previewError = "Couldn't reach the model: \(error.localizedDescription)"
         }
+    }
+
+    nonisolated static func guide(_ r: Register, _ texts: [String], _ client: ModelClient) async throws -> String? {
+        texts.isEmpty ? nil : try await Register.writeGuide(register: r, examples: texts, model: client)
     }
 }
 
@@ -101,12 +124,16 @@ struct VoiceStepView: View {
 
     @ViewBuilder var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("“\(VoicePicks.previewRequest)”, both ways").font(.headline)
-            if picks.previews.isEmpty {
-                Button(picks.previewing ? "Writing…" : "Show me") { Task { await picks.runPreview(model) } }
-                    .buttonStyle(.bordered).disabled(picks.previewing)
-                Text("Sends up to 8 of your texts from each chat to the model. Nothing is kept.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Text("Your voice guides").font(.headline)
+            Button(picks.previewing ? "Writing…" : picks.guides.isEmpty ? "Write my voice guides" : "Rewrite them") {
+                Task { await picks.write(model) }
+            }
+            .buttonStyle(.bordered).disabled(picks.previewing)
+            Text("The AI reads up to \(Register.guideTextLimit) of your texts from each chat and writes a guide to how you text there. "
+                 + "The guides stay on this phone and steer every reply in that voice. The model keeps nothing.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !picks.previews.isEmpty {
+                Text("“\(VoicePicks.previewRequest)”, both ways").font(.subheadline.weight(.semibold)).padding(.top, 4)
             }
             ForEach(Register.allCases, id: \.self) { r in
                 if let text = picks.previews[r] {
@@ -143,6 +170,9 @@ private struct VoiceCard: View {
                      ? "No professional chats found. Relay will write professional texts in your voice, cleaned up."
                      : "Pick a chat where you text casually.")
                     .font(.subheadline).foregroundStyle(.secondary)
+            } else if let guide = picks.guides[register] {
+                Text(guide).font(.subheadline)
+                Text("Written by the AI from your texts in this chat").font(.caption).foregroundStyle(.secondary)
             } else if let card = picks.cards[register], !card.isEmpty {
                 Text(card.joined(separator: " · ")).font(.subheadline)
                 Text("From \(picks.counts[register] ?? 0) of your texts").font(.caption).foregroundStyle(.secondary)
