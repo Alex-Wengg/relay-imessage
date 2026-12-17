@@ -1,0 +1,74 @@
+import AppKit
+import SwiftUI
+
+// relay-lab: a Mac app for trying requests on the mock chats and running the reference
+// evals, with the exact prompt each request sent.
+//
+//   swift run relay-lab
+//
+// The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
+// `--snapshot out.png [--try "request"] [--eval core|phone]` renders the window to a PNG
+// without showing it.
+
+struct RelayLabApp: App {
+    @StateObject private var lab = Lab()
+
+    init() {
+        // Run from Terminal, it's not a bundled app: give it a Dock icon and the keyboard.
+        NSApplication.shared.setActivationPolicy(.regular)
+        DispatchQueue.main.async { NSApp.activate() }
+    }
+
+    var body: some Scene {
+        Window("Relay Lab", id: "lab") {
+            LabView()
+                .environmentObject(lab)
+                .frame(minWidth: 1100, minHeight: 680)
+                .task { await lab.reset() }
+        }
+    }
+}
+
+@MainActor
+func snapshot(to path: String, request: String?, eval: String?) async {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    let lab = Lab()
+    await lab.reset()
+    if let request {
+        lab.request = request
+        await lab.run()
+    }
+    if eval == "core" { await lab.runCore() }
+    if eval == "phone" { await lab.runPhone() }
+    if let error = lab.error { FileHandle.standardError.write(Data("lab error: \(error)\n".utf8)) }
+    let size = NSSize(width: 1320, height: 820)
+    let host = NSHostingView(rootView: LabView().environmentObject(lab).frame(width: size.width, height: size.height)
+        .background(Color(nsColor: .windowBackgroundColor)))
+    host.appearance = NSAppearance(named: .aqua)
+    host.frame = NSRect(origin: .zero, size: size)
+    // Never ordered front: drawn offscreen, nothing appears on the screen.
+    let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    try? await Task.sleep(for: .milliseconds(400))
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { exit(1) }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+}
+
+let args = CommandLine.arguments
+func value(after flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+
+if let out = value(after: "--snapshot") {
+    // AppKit's own run loop, so the main actor's work runs on the main thread.
+    DispatchQueue.main.async {
+        Task { @MainActor in
+            await snapshot(to: out, request: value(after: "--try"), eval: value(after: "--eval"))
+            exit(0)
+        }
+    }
+    NSApplication.shared.run()
+} else {
+    RelayLabApp.main()
+}

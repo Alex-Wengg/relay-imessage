@@ -1,0 +1,184 @@
+import AppKit
+import Foundation
+import RelayCore
+import RelayEvals
+
+/// One request typed in the lab, and what Relay did with it.
+struct Try: Identifiable {
+    let id = UUID()
+    var request: String
+    var result: AgentResult
+    var prompt: String
+    var draftOpen: Bool
+}
+
+/// The lab's state: one set of mock chats to type requests at, and the last eval run.
+@MainActor
+final class Lab: ObservableObject {
+    enum Tab: String, CaseIterable { case tryIt = "Try", evals = "Evals" }
+
+    @Published var chats: [Conversation] = []
+    @Published var selected: String?
+    @Published var messages: [Message] = []
+    @Published var picks = ""
+    @Published var busy: String?
+    @Published var request = ""
+    @Published var tries: [Try] = []
+    @Published var tab = Tab.tryIt
+    @Published var evalTitle = ""
+    @Published var evalSummary = ""
+    @Published var evalResults: [EvalResult] = []
+    @Published var error: String?
+
+    let modelName = ProcessInfo.processInfo.environment["RELAY_MODEL"] ?? OpenRouterClient.defaultModel
+    private var client: ModelClient?
+    private var recorder: PromptRecorder?
+    private var store: MessageStore?
+    private var shortcut: MockShortcut?
+
+    init() {
+        let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"]
+        let file = try? String(contentsOfFile: NSHomeDirectory() + "/.config/relay-openrouter-key", encoding: .utf8)
+        if let key = (env ?? file)?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty {
+            client = OpenRouterClient(apiKey: key, model: modelName)
+            recorder = PromptRecorder(client!)
+        } else {
+            error = "No OpenRouter key: set OPENROUTER_API_KEY or put it in ~/.config/relay-openrouter-key."
+        }
+    }
+
+    // MARK: Chats
+
+    /// Fresh mock chats, set up as a phone after setup: voice picks, a guide for each.
+    func reset() async {
+        guard let client else { return }
+        busy = "Setting up the mock chats and writing their voice guides…"
+        defer { busy = nil }
+        do {
+            let (store, picks) = try await MockChats.setUp(model: client)
+            self.store = store
+            shortcut = MockShortcut(store: store)
+            self.picks = "Voices: casual \(picks.casual?.name ?? "none") · professional \(picks.professional?.name ?? "none")"
+            tries = []
+            reload()
+            select(chats.first?.id)
+        } catch {
+            self.error = "Couldn't set up the mock chats: \(error.localizedDescription)"
+        }
+    }
+
+    func newTextsArrive() {
+        guard let store else { return }
+        do { try MockChats.newTextsArrive(store: store) } catch { self.error = error.localizedDescription }
+        reload()
+    }
+
+    func select(_ id: String?) {
+        selected = id
+        loadMessages()
+    }
+
+    func register(of c: Conversation) -> Register? { store.map { Register.of(c, store: $0) } }
+
+    private func reload() {
+        chats = (try? store?.conversations()) ?? []
+        loadMessages()
+    }
+
+    private func loadMessages() {
+        guard let store, let selected else { messages = []; return }
+        messages = (try? store.messages(conversationID: selected, limit: 200)) ?? []
+    }
+
+    // MARK: Trying a request
+
+    func run() async {
+        let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let store, let recorder, let shortcut, busy == nil else { return }
+        busy = "Running \"\(text)\"…"
+        defer { busy = nil }
+        recorder.clear()
+        let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text)
+        tries.insert(Try(request: text, result: result, prompt: Self.render(recorder.calls), draftOpen: result.draft != nil && result.outcome == .draft), at: 0)
+        request = ""
+        reload()
+        if let id = result.conversation?.id ?? result.draft?.conversationID { select(id) }
+    }
+
+    func send(_ t: Try) async {
+        guard let store, let shortcut, let draft = t.result.draft, let i = tries.firstIndex(where: { $0.id == t.id }) else { return }
+        tries[i].draftOpen = false
+        let r = await Agent(store: store, model: recorder ?? client!, sender: shortcut).approve(draft)
+        if r.outcome != .sent { error = r.text }
+        reload()
+        select(draft.conversationID)
+    }
+
+    func discard(_ t: Try) {
+        if let i = tries.firstIndex(where: { $0.id == t.id }) { tries[i].draftOpen = false }
+    }
+
+    /// Each model call's messages, as the model got them.
+    static func render(_ calls: [[ChatMessage]]) -> String {
+        calls.enumerated().map { n, messages in
+            let head = calls.count > 1 ? "──── model call \(n + 1) ────\n" : ""
+            return head + messages.map { m in
+                var body = m.content ?? ""
+                if !m.toolCalls.isEmpty { body += (body.isEmpty ? "" : "\n") + m.toolCalls.map { "→ \($0.name) \($0.arguments)" }.joined(separator: "\n") }
+                return "[\(m.role.rawValue)]\n\(body)"
+            }.joined(separator: "\n\n")
+        }.joined(separator: "\n\n")
+    }
+
+    // MARK: The reference evals
+
+    func runCore() async {
+        guard let client, busy == nil else { return }
+        tab = .evals
+        evalTitle = "Core: the samples from the call"
+        evalResults = []
+        evalSummary = ""
+        busy = "Core: setting up fresh mock chats…"
+        defer { busy = nil }
+        do {
+            let (store, _) = try await MockChats.setUp(model: client)
+            for (n, step) in CoreEval.steps.enumerated() {
+                busy = "Core: \(n + 1) of \(CoreEval.steps.count)…"
+                evalResults.append(await CoreEval.run(step, store: store, model: client))
+            }
+            let failed = Set(evalResults.filter { !$0.passed }.map(\.group))
+            let samples = CoreEval.samples
+            evalSummary = "\(samples.count - samples.filter(failed.contains).count) of \(samples.count) samples pass · " + times()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func runPhone() async {
+        guard let client, busy == nil else { return }
+        tab = .evals
+        evalTitle = "Whole phone: requests in a row"
+        evalResults = []
+        evalSummary = ""
+        busy = "Whole phone: setting up fresh mock chats…"
+        defer { busy = nil }
+        do {
+            let (store, _) = try await MockChats.setUp(model: client)
+            let shortcut = MockShortcut(store: store)
+            let all = PhoneEval.beforeNewTexts.map { ("1. the mock chats", $0) } + PhoneEval.afterNewTexts.map { ("2. after 10 people text you", $0) }
+            for (n, (group, step)) in all.enumerated() {
+                if n == PhoneEval.beforeNewTexts.count { try MockChats.newTextsArrive(store: store) }
+                busy = "Whole phone: \(n + 1) of \(all.count)…"
+                evalResults.append(await PhoneEval.run(step, group: group, store: store, model: client, shortcut: shortcut))
+            }
+            evalSummary = "\(evalResults.filter(\.passed).count) of \(evalResults.count) steps pass · " + times()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func times() -> String {
+        let ms = evalResults.map(\.ms)
+        return String(format: "p50 %.2f s, p90 %.2f s", percentile(ms, 0.5) / 1000, percentile(ms, 0.9) / 1000)
+    }
+}
