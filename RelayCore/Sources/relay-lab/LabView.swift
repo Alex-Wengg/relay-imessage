@@ -180,19 +180,7 @@ struct TryPane: View {
         VStack(alignment: .leading, spacing: 0) {
             if lab.mode == .reply {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Reply to a text", note: "someone texts you, then you answer")
-                HStack {
-                    Picker("", selection: $lab.arriveFrom) {
-                        ForEach(lab.listed) { c in Text(c.name).tag(Optional(c.id)) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 170)
-                    TextField("their text", text: $lab.arriveText)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { lab.textArrives() }
-                    Button("Text arrives") { lab.textArrives() }
-                        .disabled(lab.busy != nil || lab.arriveText.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+                SectionTitle(title: "Reply to a text", note: "answers a text already in the chats")
                 HStack {
                     TextField(Lab.replyDefault, text: $lab.replyRequest)
                         .textFieldStyle(.roundedBorder)
@@ -225,7 +213,7 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Reply to a text: pick who texts you, type their text and press Text arrives, then ask Relay to answer it. Start a text: a text with nothing to answer. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Reply to a text answers the newest text in a chat (10 people text you brings in new ones). Start a text: a text with nothing to answer. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }
@@ -264,9 +252,6 @@ struct TryCard: View {
                     .foregroundStyle(matches || read == .question ? Color.secondary : Color.orange)
             }
             .font(.caption2.weight(.semibold))
-            if let arrived = t.arrived {
-                Text("↘ " + arrived).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            }
             Text(t.request).font(.body.weight(.semibold))
             HStack(spacing: 6) {
                 Tag(text: t.undone ? "Undone" : label(r), color: t.undone ? .gray : color(r))
