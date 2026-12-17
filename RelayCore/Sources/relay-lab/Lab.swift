@@ -168,16 +168,39 @@ final class Lab: ObservableObject {
         ((try? store?.outbox(limit: 1000)) ?? []).filter { !before.contains($0.id) && $0.status == .sent }.map(\.id)
     }
 
-    /// Each model call's messages, as the model got them.
+    /// Each model call's messages, as the model got them, under headings that say what each
+    /// part is. The model gets the same text without the headings.
     static func render(_ calls: [[ChatMessage]]) -> String {
         calls.enumerated().map { n, messages in
-            let head = calls.count > 1 ? "──── model call \(n + 1) ────\n" : ""
-            return head + messages.map { m in
+            let head = calls.count > 1 ? "════ MODEL CALL \(n + 1) of \(calls.count) ════\n\n" : ""
+            return head + messages.flatMap { m -> [String] in
                 var body = m.content ?? ""
                 if !m.toolCalls.isEmpty { body += (body.isEmpty ? "" : "\n") + m.toolCalls.map { "→ \($0.name) \($0.arguments)" }.joined(separator: "\n") }
-                return "[\(m.role.rawValue)]\n\(body)"
+                switch m.role {
+                case .system: return systemParts(body)
+                case .user: return [heading("THIS REQUEST", "built on the phone for this request: what you said, the chat, its last messages") + body]
+                case .assistant: return [heading("MODEL", "what it did in the call before") + body]
+                case .tool: return [heading("TOOL RESULT", "what the phone sent back") + body]
+                }
             }.joined(separator: "\n\n")
         }.joined(separator: "\n\n")
+    }
+
+    private static func heading(_ title: String, _ note: String) -> String { "── \(title) · \(note) ──\n" }
+
+    /// The rules, then each voice guide under its own heading.
+    private static func systemParts(_ body: String) -> [String] {
+        let marks = [("\n\nThe user's casual voice", "CASUAL VOICE GUIDE", "written once in setup from your casual pick"),
+                     ("\n\nThe user's professional voice", "PROFESSIONAL VOICE GUIDE", "written once in setup from your professional pick")]
+        var rest = body
+        var guides: [String] = []
+        for (mark, title, note) in marks.reversed() {
+            if let r = rest.range(of: mark) {
+                guides.insert(heading(title, note) + rest[r.lowerBound...].trimmingCharacters(in: .newlines), at: 0)
+                rest = String(rest[..<r.lowerBound])
+            }
+        }
+        return [heading("RULES", "the same on every request") + rest] + guides
     }
 
     // MARK: The reference evals

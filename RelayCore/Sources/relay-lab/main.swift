@@ -42,6 +42,7 @@ func snapshot(to path: String, request: String?, again: Bool, important: Bool, e
     }
     if eval == "core" { await lab.runCore() }
     if eval == "phone" { await lab.runPhone() }
+    if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
     if let error = lab.error { FileHandle.standardError.write(Data("lab error: \(error)\n".utf8)) }
     let size = NSSize(width: 1320, height: 820)
     let host = NSHostingView(rootView: LabView().environmentObject(lab).frame(width: size.width, height: size.height)
