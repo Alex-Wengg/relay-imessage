@@ -66,10 +66,17 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(modelID, forKey: "relay.model") }
     }
 
+    /// When Relay last came to the front. Opening Relay starts the "Relay is opened"
+    /// automation, and the test must not mistake that run for the notification's.
+    private var activeSince = Date()
+
     init() {
         reload()
         NotificationCenter.default.addObserver(forName: .relayStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.activeSince = Date() }
         }
     }
 
@@ -110,6 +117,11 @@ final class AppModel: ObservableObject {
                         URLQueryItem(name: "x-error", value: "relay://sync-failed"),
                         URLQueryItem(name: "x-cancel", value: "relay://sync-cancelled")]
         if let url = c.url { UIApplication.shared.open(url) }
+    }
+
+    /// The shortcut that last ran is the one this build ships.
+    var shortcutUpToDate: Bool {
+        ((try? store.state("bridge.shortcutVersion")) ?? nil) == String(ShortcutBridge.shortcutVersion)
     }
 
     var ownerHandle: String { ((try? store.state("owner.handle")) ?? nil) ?? "" }
@@ -154,6 +166,9 @@ final class AppModel: ObservableObject {
     /// That's the same path a real send takes, so a pass means sending will work.
     func testAutomation() async -> Bool {
         guard await ensureNotifications() else { return false }
+        // Let the run that opening Relay started finish first, so only the notification's counts.
+        let settle = activeSince.addingTimeInterval(8).timeIntervalSinceNow
+        if settle > 0 { try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000)) }
         let start = Date()
         let content = UNMutableNotificationContent()
         content.title = "Relay"
