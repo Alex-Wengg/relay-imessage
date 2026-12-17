@@ -64,6 +64,11 @@ struct ChatList: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Picker("Kind", selection: $lab.mode) {
+                ForEach(Try.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding([.horizontal, .top], 8)
             Picker("Sort", selection: $lab.sort) {
                 ForEach(Lab.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -173,6 +178,7 @@ struct TryPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if lab.mode == .reply {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(title: "Reply", note: "someone texts you, then you answer")
                 HStack {
@@ -196,7 +202,7 @@ struct TryPane: View {
                 }
             }
             .padding(10)
-            Divider()
+            } else {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(title: "You start it", note: "no text to answer")
                 HStack {
@@ -208,6 +214,7 @@ struct TryPane: View {
                 }
             }
             .padding(10)
+            }
             HStack {
                 Spacer()
                 Button("Undo all sends") { lab.undoAll() }

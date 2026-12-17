@@ -37,6 +37,7 @@ func snapshot(to path: String, request: String?, again: Bool, important: Bool, e
     await lab.reset()
     if important { lab.sort = .important }
     if let request {
+        lab.mode = .start
         lab.request = request
         await lab.runStart()
         if again, let t = lab.tries.first { await lab.again(t) }
@@ -44,6 +45,7 @@ func snapshot(to path: String, request: String?, again: Bool, important: Bool, e
     if let reply = value(after: "--reply"), let colon = reply.firstIndex(of: ":") {
         let name = String(reply[..<colon]).trimmingCharacters(in: .whitespaces)
         lab.arriveFrom = lab.chats.first { $0.name == name }?.id
+        lab.mode = .reply
         lab.arriveText = String(reply[reply.index(after: colon)...])
         lab.textArrives()
         await lab.runReply()

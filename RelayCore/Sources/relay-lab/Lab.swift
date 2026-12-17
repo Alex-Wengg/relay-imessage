@@ -7,7 +7,7 @@ import RelayEvals
 struct Try: Identifiable {
     /// Reply: someone texted first and the request answers them. You start it: a text with
     /// nothing to answer, like "tell mom I'm running late".
-    enum Kind: String { case reply = "Reply", start = "You start it" }
+    enum Kind: String, CaseIterable { case reply = "Reply", start = "You start it" }
 
     let id = UUID()
     var kind: Kind
@@ -34,6 +34,8 @@ final class Lab: ObservableObject {
     @Published var messages: [Message] = []
     @Published var picks = ""
     @Published var busy: String?
+    /// Which kind of request the Try pane takes.
+    @Published var mode = Try.Kind.reply
     /// The "You start it" request.
     @Published var request = ""
     /// The reply section: who texts, what they say, and the request that answers it.
