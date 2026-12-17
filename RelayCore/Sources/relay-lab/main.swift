@@ -7,7 +7,7 @@ import SwiftUI
 //   swift run relay-lab
 //
 // The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
-// `--snapshot out.png [--important] [--try "request"]... [--again] [--reply "reply to that"]`
+// `--snapshot out.png [--important] [--try "request"]... [--again] [--reply "reply to that"] [--pick "Chat name"]`
 // renders the window to a PNG without showing it.
 
 struct RelayLabApp: App {
@@ -41,6 +41,12 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
         lab.request = args[i + 1]
         await lab.runStart()
         if again, let t = lab.tries.first { await lab.again(t) }
+    }
+    // --pick "Chat name": click it in the list, then run the reply that sets.
+    if let name = value(after: "--pick"), let c = lab.chats.first(where: { $0.name == name }) {
+        lab.mode = .reply
+        lab.pick(c.id)
+        await lab.runReply()
     }
     if let reply = value(after: "--reply") {
         lab.mode = .reply

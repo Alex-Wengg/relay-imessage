@@ -98,6 +98,12 @@ final class Lab: ObservableObject {
         sort == .important ? MockChats.important.first { $0.name == c.name }?.why : nil
     }
 
+    /// A chat clicked in the list. In Reply to a text, the request becomes a reply to it.
+    func pick(_ id: String) {
+        select(id)
+        if mode == .reply, let c = chats.first(where: { $0.id == id }) { replyRequest = "reply to \(c.name)" }
+    }
+
     func select(_ id: String?) {
         selected = id
         loadMessages()
@@ -128,7 +134,6 @@ final class Lab: ObservableObject {
     func runReply() async {
         guard alreadyReplied == nil else { return }
         await run(replyRequest, kind: .reply)
-        replyRequest = Self.replyDefault
     }
 
     func runStart() async {
