@@ -100,6 +100,21 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertNotEqual(try ShortcutBridge.queueSetupTest(store: store, to: "+1 647 555 0199").id, item.id, "a new number gets its own test")
     }
 
+    func testCopiesOfTheShortcut() throws {
+        let store = try MessageStore.inMemory()
+        XCTAssertNil(ShortcutBridge.copiesProblem(store: store), "nothing reported yet")
+        try ShortcutBridge.recordCopies("Relay Messages", store: store)
+        XCTAssertNil(ShortcutBridge.copiesProblem(store: store))
+        try ShortcutBridge.recordCopies("Relay Messages\nRelay Messages", store: store)
+        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.hasPrefix("You have 2 Relay Messages shortcuts"), true)
+        try ShortcutBridge.recordCopies("Relay Messages 1\n", store: store)
+        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.contains("“Relay Messages 1”"), true)
+        try ShortcutBridge.recordCopies(nil, store: store)
+        XCTAssertNotNil(ShortcutBridge.copiesProblem(store: store), "an older shortcut that doesn't report keeps the last report")
+        try ShortcutBridge.recordCopies("Relay Messages", store: store)
+        XCTAssertNil(ShortcutBridge.copiesProblem(store: store), "fixed")
+    }
+
     func testTappingStartTwiceQueuesOneTestText() throws {
         let store = try MessageStore.inMemory()
         let first = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")

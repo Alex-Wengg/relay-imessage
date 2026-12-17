@@ -62,6 +62,8 @@ final class AppModel: ObservableObject {
     @Published var automationVerifiedAt: Date?
     @Published var notifications: UNAuthorizationStatus = .notDetermined
     @Published var hasKey = false
+    /// Duplicate or numbered copies of the shortcut, as the shortcut last reported them.
+    @Published var shortcutProblem: String?
     @Published var onboarded = UserDefaults.standard.bool(forKey: "relay.onboarded") {
         didSet { UserDefaults.standard.set(onboarded, forKey: "relay.onboarded") }
     }
@@ -92,6 +94,7 @@ final class AppModel: ObservableObject {
         lastImportAt = date("setup.lastImportAt")
         automationVerifiedAt = date("setup.automationVerifiedAt")
         hasKey = apiKey != nil
+        shortcutProblem = ShortcutBridge.copiesProblem(store: store)
         if let id = setupTest?.id { setupTest = try? store.outboxItem(id: id) }
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -299,9 +302,13 @@ struct SetupView: View {
     var body: some View {
         List {
             Section {
-                Check(title: "Relay Messages shortcut", ok: model.lastImportAt != nil,
-                      detail: model.lastImportAt.map { "Last sync \(RelativeTime.describe($0, now: Date()))" } ?? "Not run yet") {
-                    Button("Sync now") { model.runShortcut() }
+                Check(title: "Relay Messages shortcut", ok: model.lastImportAt != nil && model.shortcutProblem == nil,
+                      detail: model.shortcutProblem
+                          ?? model.lastImportAt.map { "Last sync \(RelativeTime.describe($0, now: Date()))" } ?? "Not run yet") {
+                    HStack {
+                        Button("Sync now") { model.runShortcut() }
+                        if model.shortcutProblem != nil { Button("Open Shortcuts") { model.openShortcutsApp() } }
+                    }
                 }
                 Check(title: "Automations", ok: model.automationVerifiedAt != nil && !testFailed,
                       detail: testFailed ? "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."

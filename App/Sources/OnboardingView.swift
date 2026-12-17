@@ -91,6 +91,7 @@ struct OnboardingView: View {
             switch model.syncCallback {
             case .success:
                 Result(ok: true, text: "Imported \(model.stats.messages) messages from \(model.stats.conversations) chats.")
+                if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
                 switch model.setupTest?.status {
                 case .sent?: Result(ok: true, text: "Sent you a test text.")
                 case .failed?: Result(ok: false, text: "The test text wasn't sent: \(model.setupTest?.error ?? "unknown error").")
@@ -103,6 +104,7 @@ struct OnboardingView: View {
                 } else if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
                     // Usually a numbered copy: adding it while an old one exists makes
                     // "Relay Messages 1". Adding it again only makes "Relay Messages 2".
+                    if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
                     Text("Relay runs the shortcut named exactly **Relay Messages**. If one already existed, Shortcuts named the new one **Relay Messages 1**, 2, and so on.")
                         .font(.subheadline)
                     Instruction(items: ["Open **Shortcuts** and delete **every** Relay Messages shortcut, numbered ones too.",
@@ -128,6 +130,7 @@ struct OnboardingView: View {
         case .automate:
             Header(number: 3, title: "Let it run on its own",
                    text: "Two automations keep Relay up to date and send the texts you approve, without opening Shortcuts.")
+            if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
             Instruction(items: ["Tap **Open Shortcut** below. It opens **Relay Messages** in Shortcuts.",
                                 "At the top are its two automations. For each, turn **Enabled** on and **Confirm Before Run** off.",
                                 "Turn **Notify** off too, or you'll see a banner every time it runs.",
@@ -296,6 +299,21 @@ private struct Result: View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
             .foregroundStyle(ok ? .green : .orange)
             .font(.headline)
+    }
+}
+
+/// More than one Relay Messages shortcut, or a numbered one: each copy runs its own
+/// automations, and Relay opens the shortcut by its exact name.
+private struct CopiesWarning: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(text, systemImage: "doc.on.doc").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+            Button("Open Shortcuts") { model.openShortcutsApp() }.buttonStyle(.bordered)
+        }
+        .padding()
+        .background(.orange.opacity(0.08), in: .rect(cornerRadius: 12))
     }
 }
 

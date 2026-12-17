@@ -10,6 +10,8 @@ What the Shortcut does, top to bottom:
      message into a dictionary of plain fields (members only the first time a chat comes
      up, and only for the N most recent chats Relay asks for) and saves them all to Relay
      as one text.
+  3. Before the sync, it lists your shortcuts named Relay Messages (numbered copies too)
+     and hands Relay only those names, so Relay can warn about duplicates.
 It carries two automations: "a notification from Messages or Relay arrives" (a new text,
 or Relay asking to send) and "Relay or Messages is opened" (catches texts you typed).
 Nothing in it talks to the network.
@@ -123,8 +125,17 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "4"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
-window = relay("GetSyncWindowIntent", version=text(VERSION))
+VERSION = "5"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+# Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
+# each with its own automations. Only names matching Relay Messages reach Relay.
+comment("Relay checks for copies of this shortcut: only the names of shortcuts called Relay Messages are passed on.")
+mine, names, matches, copies = uid(), uid(), uid(), uid()
+add("is.workflow.actions.getmyworkflows", UUID=mine)
+add("is.workflow.actions.text.combine", UUID=names, text=attachment(out(mine, "My Shortcuts")), WFTextSeparator="New Lines")
+add("is.workflow.actions.text.match", UUID=matches, text=text(out(names, "Combined Text")),
+    WFMatchTextPattern=r"(?m)^Relay Messages( \d+)?$", WFMatchTextCaseSensitive=True)
+add("is.workflow.actions.text.combine", UUID=copies, text=attachment(out(matches, "Matches")), WFTextSeparator="New Lines")
+window = relay("GetSyncWindowIntent", version=text(VERSION), copies=text(out(copies, "Combined Text")))
 wdict = get_dictionary(out(window, "Sync Window", as_(TEXT)))
 start, end = uid(), uid()
 add("is.workflow.actions.date", UUID=start, WFDateActionMode="Specified Date",

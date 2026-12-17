@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 4
+    public static let shortcutVersion = 5
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int
@@ -19,6 +19,32 @@ public enum ShortcutBridge {
     public static func checkVersion(_ sent: String?) throws {
         let found = Int(sent?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
         if found < shortcutVersion { throw OutdatedShortcut(found: found) }
+    }
+
+    // MARK: Copies of the shortcut
+
+    static let copiesKey = "bridge.shortcutCopies"
+
+    /// The names of the user's shortcuts called Relay Messages, one per line, as the
+    /// shortcut reports them on each run. Nil (an older shortcut) leaves the last report.
+    public static func recordCopies(_ names: String?, store: MessageStore) throws {
+        guard let names else { return }
+        let list = names.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        try store.setState(copiesKey, list.joined(separator: "\n"))
+    }
+
+    /// What's wrong with the user's copies of the shortcut, if anything: more than one
+    /// (each runs its own automations), or one Relay can't open because it's numbered.
+    public static func copiesProblem(store: MessageStore) -> String? {
+        guard let saved = (try? store.state(copiesKey)) ?? nil else { return nil }
+        let names = saved.split(separator: "\n").map(String.init)
+        if names.count > 1 {
+            return "You have \(names.count) Relay Messages shortcuts. Each one runs on its own: in Shortcuts, delete all but one."
+        }
+        if let only = names.first, only != "Relay Messages" {
+            return "Your shortcut is named “\(only)”. In Shortcuts, rename it to exactly “Relay Messages” so Relay can open it."
+        }
+        return nil
     }
 
     // MARK: Sync windows

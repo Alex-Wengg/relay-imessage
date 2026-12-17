@@ -57,8 +57,12 @@ struct GetSyncWindowIntent: AppIntent {
     @Parameter(title: "Shortcut Version")
     var version: String?
 
+    @Parameter(title: "Copies", description: "Names of the shortcuts called Relay Messages, one per line.")
+    var copies: String?
+
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
+        try? ShortcutBridge.recordCopies(copies, store: AppStore.shared)
         try? AppStore.shared.setState("bridge.shortcutVersion", version ?? "none")
         do { try ShortcutBridge.checkVersion(version) } catch let e as ShortcutBridge.OutdatedShortcut {
             relayLog.notice("sync window refused: shortcut version \(e.found, privacy: .public)")
