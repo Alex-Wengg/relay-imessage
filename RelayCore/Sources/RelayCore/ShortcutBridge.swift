@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 5
+    public static let shortcutVersion = 6
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int
@@ -25,26 +25,35 @@ public enum ShortcutBridge {
 
     static let copiesKey = "bridge.shortcutCopies"
 
-    /// The names of the user's shortcuts called Relay Messages, one per line, as the
-    /// shortcut reports them on each run. Nil (an older shortcut) leaves the last report.
-    public static func recordCopies(_ names: String?, store: MessageStore) throws {
-        guard let names else { return }
-        let list = names.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        try store.setState(copiesKey, list.joined(separator: "\n"))
+    /// What the shortcut found when it counted its copies: "ok", "many" (more than one
+    /// Relay Messages, numbered or not) or "renamed" (none named exactly Relay Messages).
+    /// It counts on its own and reports only that word, so no shortcut names reach
+    /// Relay and Shortcuts doesn't ask to share them. Nil (an older shortcut) keeps the last report.
+    public static func recordCopies(_ verdict: String?, store: MessageStore) throws {
+        guard let verdict = verdict?.trimmingCharacters(in: .whitespacesAndNewlines), !verdict.isEmpty else { return }
+        try store.setState(copiesKey, verdict)
     }
 
     /// What's wrong with the user's copies of the shortcut, if anything: more than one
     /// (each runs its own automations), or one Relay can't open because it's numbered.
     public static func copiesProblem(store: MessageStore) -> String? {
-        guard let saved = (try? store.state(copiesKey)) ?? nil else { return nil }
-        let names = saved.split(separator: "\n").map(String.init)
-        if names.count > 1 {
-            return "You have \(names.count) Relay Messages shortcuts. Each one runs on its own: in Shortcuts, delete all but one."
+        switch (try? store.state(copiesKey)) ?? nil {
+        case "many"?:
+            return "You have more than one Relay Messages shortcut. Each one runs on its own: in Shortcuts, delete all but one."
+        case "renamed"?:
+            return "No shortcut is named exactly “Relay Messages” (yours may be “Relay Messages 1”). In Shortcuts, rename it to exactly that so Relay can open it."
+        default:
+            return nil
         }
-        if let only = names.first, only != "Relay Messages" {
-            return "Your shortcut is named “\(only)”. In Shortcuts, rename it to exactly “Relay Messages” so Relay can open it."
+    }
+
+    /// The text of a handed-over send, alone: Shortcuts shows it in its one-time
+    /// permission prompt, so it shouldn't carry the id and numbers around it.
+    public static func messageText(requestID: String, store: MessageStore) throws -> String {
+        guard let item = try store.outboxItem(id: requestID), item.status == .sending || item.status == .pending else {
+            throw SendError(message: "that text isn't waiting to be sent any more")
         }
-        return nil
+        return item.text
     }
 
     // MARK: Sync windows

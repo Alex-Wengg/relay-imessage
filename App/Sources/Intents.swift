@@ -57,7 +57,7 @@ struct GetSyncWindowIntent: AppIntent {
     @Parameter(title: "Shortcut Version")
     var version: String?
 
-    @Parameter(title: "Copies", description: "Names of the shortcuts called Relay Messages, one per line.")
+    @Parameter(title: "Copies", description: "ok, many or renamed: what the shortcut found when it counted its copies.")
     var copies: String?
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
@@ -86,6 +86,21 @@ struct GetPendingTextIntent: AppIntent {
         relayLog.notice("text to send: \(next == ShortcutBridge.none ? "none" : "one handed over", privacy: .public)")
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: next)
+    }
+}
+
+struct GetMessageTextIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Relay Message Text"
+    static let description = IntentDescription("Just the text of a handed-over message, for Send Message.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Request ID")
+    var requestID: String
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        do { return .result(value: try ShortcutBridge.messageText(requestID: requestID, store: AppStore.shared)) } catch let e as ShortcutBridge.SendError {
+            throw RelayIntentError(e.message)
+        }
     }
 }
 

@@ -10,8 +10,9 @@ What the Shortcut does, top to bottom:
      message into a dictionary of plain fields (members only the first time a chat comes
      up, and only for the N most recent chats Relay asks for) and saves them all to Relay
      as one text.
-  3. Before the sync, it lists your shortcuts named Relay Messages (numbered copies too)
-     and hands Relay only those names, so Relay can warn about duplicates.
+  3. Before the sync, it counts your shortcuts named Relay Messages (numbered copies too)
+     and hands Relay one word, "ok", "many" or "renamed", so Relay can warn about
+     duplicates. No shortcut names leave the shortcut, so Shortcuts asks nothing.
 It carries two automations: "a notification from Messages or Relay arrives" (a new text,
 or Relay asking to send) and "Relay or Messages is opened" (catches texts you typed).
 Nothing in it talks to the network.
@@ -116,26 +117,45 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
     WFCondition=5, WFConditionalActionString="none",
     WFInput={"Type": "Variable", "Variable": attachment(out(pending, "Text to Send", as_(TEXT)))})
 send = get_dictionary(out(pending, "Text to Send", as_(TEXT)))
+# The text itself comes from its own action, so Shortcuts' one-time "send a text" prompt
+# shows just the text, not Relay's handoff (id, numbers).
+body = relay("GetMessageTextIntent", requestID=text(out(send, "Dictionary", key("id"))))
 add("is.workflow.actions.sendmessage", UUID=uid(), ShowWhenRun=False,
     WFSendMessageActionRecipients=attachment(out(send, "Dictionary", key("to"))),
-    WFSendMessageContent=text(out(send, "Dictionary", key("text"))))
+    WFSendMessageContent=text(out(body, "Text", as_(TEXT))))
 relay("ConfirmSentIntent", requestID=text(out(send, "Dictionary", key("id"))))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFControlFlowMode=2)
 
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "5"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "6"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
-# each with its own automations. Only names matching Relay Messages reach Relay.
-comment("Relay checks for copies of this shortcut: only the names of shortcuts called Relay Messages are passed on.")
-mine, names, matches, copies = uid(), uid(), uid(), uid()
+# each with its own automations. The count stays in here: Relay gets one fixed word, so
+# Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
+comment("Checks for copies of this shortcut. Relay is told only ok, many or renamed: no shortcut names leave here.")
+mine, names, every, exact, n_every, n_exact = uid(), uid(), uid(), uid(), uid(), uid()
 add("is.workflow.actions.getmyworkflows", UUID=mine)
 add("is.workflow.actions.text.combine", UUID=names, text=attachment(out(mine, "My Shortcuts")), WFTextSeparator="New Lines")
-add("is.workflow.actions.text.match", UUID=matches, text=text(out(names, "Combined Text")),
+add("is.workflow.actions.text.match", UUID=every, text=text(out(names, "Combined Text")),
     WFMatchTextPattern=r"(?m)^Relay Messages( \d+)?$", WFMatchTextCaseSensitive=True)
-add("is.workflow.actions.text.combine", UUID=copies, text=attachment(out(matches, "Matches")), WFTextSeparator="New Lines")
-window = relay("GetSyncWindowIntent", version=text(VERSION), copies=text(out(copies, "Combined Text")))
+add("is.workflow.actions.count", UUID=n_every, Input=attachment(out(every, "Matches")), WFCountType="Items")
+add("is.workflow.actions.text.match", UUID=exact, text=text(out(names, "Combined Text")),
+    WFMatchTextPattern=r"(?m)^Relay Messages$", WFMatchTextCaseSensitive=True)
+add("is.workflow.actions.count", UUID=n_exact, Input=attachment(out(exact, "Matches")), WFCountType="Items")
+few, named, few_end, named_end = uid(), uid(), uid(), uid()
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=few, WFControlFlowMode=0,
+    WFInput={"Type": "Variable", "Variable": attachment(out(n_every, "Count"))}, WFCondition=0, WFNumberValue=text("2"))
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=named, WFControlFlowMode=0,
+    WFInput={"Type": "Variable", "Variable": attachment(out(n_exact, "Count"))}, WFCondition=0, WFNumberValue=text("1"))
+add("is.workflow.actions.gettext", UUID=uid(), WFTextActionText=text("renamed"))
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=named, WFControlFlowMode=1)
+add("is.workflow.actions.gettext", UUID=uid(), WFTextActionText=text("ok"))
+add("is.workflow.actions.conditional", UUID=named_end, GroupingIdentifier=named, WFControlFlowMode=2)
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=few, WFControlFlowMode=1)
+add("is.workflow.actions.gettext", UUID=uid(), WFTextActionText=text("many"))
+add("is.workflow.actions.conditional", UUID=few_end, GroupingIdentifier=few, WFControlFlowMode=2)
+window = relay("GetSyncWindowIntent", version=text(VERSION), copies=text(out(few_end, "If Result", as_(TEXT))))
 wdict = get_dictionary(out(window, "Sync Window", as_(TEXT)))
 start, end = uid(), uid()
 add("is.workflow.actions.date", UUID=start, WFDateActionMode="Specified Date",

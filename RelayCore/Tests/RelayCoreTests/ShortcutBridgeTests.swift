@@ -103,16 +103,26 @@ final class ShortcutBridgeTests: XCTestCase {
     func testCopiesOfTheShortcut() throws {
         let store = try MessageStore.inMemory()
         XCTAssertNil(ShortcutBridge.copiesProblem(store: store), "nothing reported yet")
-        try ShortcutBridge.recordCopies("Relay Messages", store: store)
+        try ShortcutBridge.recordCopies("ok", store: store)
         XCTAssertNil(ShortcutBridge.copiesProblem(store: store))
-        try ShortcutBridge.recordCopies("Relay Messages\nRelay Messages", store: store)
-        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.hasPrefix("You have 2 Relay Messages shortcuts"), true)
-        try ShortcutBridge.recordCopies("Relay Messages 1\n", store: store)
-        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.contains("“Relay Messages 1”"), true)
+        try ShortcutBridge.recordCopies("many", store: store)
+        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.hasPrefix("You have more than one"), true)
+        try ShortcutBridge.recordCopies("renamed\n", store: store)
+        XCTAssertEqual(ShortcutBridge.copiesProblem(store: store)?.contains("exactly “Relay Messages”"), true)
         try ShortcutBridge.recordCopies(nil, store: store)
         XCTAssertNotNil(ShortcutBridge.copiesProblem(store: store), "an older shortcut that doesn't report keeps the last report")
-        try ShortcutBridge.recordCopies("Relay Messages", store: store)
+        try ShortcutBridge.recordCopies("ok", store: store)
         XCTAssertNil(ShortcutBridge.copiesProblem(store: store), "fixed")
+    }
+
+    func testMessageTextIsTheTextAlone() throws {
+        let store = try MessageStore.inMemory()
+        let item = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
+        _ = try ShortcutBridge.nextSend(store: store)
+        XCTAssertEqual(try ShortcutBridge.messageText(requestID: item.id, store: store), item.text)
+        try store.markSent(outboxID: item.id, messageGUID: nil)
+        XCTAssertThrowsError(try ShortcutBridge.messageText(requestID: item.id, store: store), "not sent twice")
+        XCTAssertThrowsError(try ShortcutBridge.messageText(requestID: "nope", store: store))
     }
 
     func testTappingStartTwiceQueuesOneTestText() throws {
