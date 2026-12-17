@@ -47,7 +47,7 @@ waiting = {
     "Sam Lee": ("Sam Lee", "perfect, want me to grab ur usual?", 30),
     "Mom": ("Mom", "She'll be so happy. Don't forget!", 40),
     "Work crew": ("Priya Shah", "ok moved it. can someone take notes tmrw?", 50),
-    "Dana Whitfield": ("Dana Whitfield", "Great. I'll send the invite shortly. Could you share your portfolio link before then?", 100),
+    "Dana Whitfield": ("Dana Whitfield", "Hi Alex, quick heads up, the hiring manager would like to join. Could we push it to 3 PM ET?", 100),
     "Brunch club": ("Maya", "fine 12 it is. who's booking?", 190),
     "Sam Ortiz": ("Sam Ortiz", "bet. bring ur shoes this time", 285),
 }
@@ -75,6 +75,17 @@ chats += [
     # None of your texts: the voice comes from step 4's pick.
     {"name": "Coach Ray", "members": [person("Coach Ray", "+15550100101")], "messages": [
         {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
+    # A family group named in Chinese, with Mom in it: "tell mom…" has her own chat too.
+    {"name": "饺子🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
+     "messages": [
+        {"from": "Dad", "text": "anyone home tonight? mom isnt feeling great", "minutes_ago": 340},
+        {"from": me, "text": "ill be back around 8", "minutes_ago": 335},
+        {"from": "Lily", "text": "should i bring soup", "minutes_ago": 320},
+        {"from": "Lily", "text": "nvm mom says she's fine now", "minutes_ago": 305}]},
+    # A verification code from a short code: nobody to reply to.
+    {"name": "48213", "members": [person("No Name", "48213")], "messages": [
+        {"from": "48213", "text": "Your verification code is 604117. It expires in 15 minutes. Don't share this code with anyone.",
+         "minutes_ago": 395}]},
     # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
     # step 4's voice picks pass him by.
     {"name": "Jonathan Smith", "members": [person("Jonathan Smith", "+15550100121")], "messages": [

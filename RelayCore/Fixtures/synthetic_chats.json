@@ -1,5 +1,5 @@
 {
-  "note": "Made-up conversations for relay-eval. No real people or messages. The user texts in lowercase, says 'yea', skips periods and rarely uses emoji, except with the recruiter, where they write properly.",
+  "note": "Made-up conversations for relay-eval. No real people or messages. The user texts in lowercase, says 'yea', skips periods and rarely uses emoji, except with the recruiter, where they open with 'hi Dana,', sign off 'best,' and leave a space before punctuation.",
   "owner": "Alex",
   "conversations": [
     {
@@ -63,12 +63,12 @@
       "is_group": false,
       "participants": [{ "name": "Dana Whitfield", "handle": "dana@example.com" }],
       "messages": [
-        { "from": "Dana Whitfield", "text": "Hi Alex, thanks for your time on the call today. Are you free for the technical round next week?", "minutes_ago": 3000 },
-        { "from": "me", "text": "Hi Dana, thanks for setting it up. Tuesday or Wednesday afternoon works for me.", "minutes_ago": 2950 },
-        { "from": "Dana Whitfield", "text": "Great, I'll send an invite for Wednesday at 2pm ET.", "minutes_ago": 2900 },
-        { "from": "me", "text": "Sounds good, thank you.", "minutes_ago": 2890 },
-        { "from": "Dana Whitfield", "text": "Quick update: the team asked to move it to Thursday at 11am. Does that still work?", "minutes_ago": 120 },
-        { "from": "me", "text": "Thursday at 11 works for me. Thanks for letting me know.", "minutes_ago": 110 }
+        { "from": "Dana Whitfield", "text": "Hi Alex, I came across your profile and think you'd be a strong fit for a backend role I'm hiring for. Open to a quick chat?", "minutes_ago": 3000 },
+        { "from": "me", "text": "hi Dana, thanks for reaching out . this sounds interesting, i'd love to hear more about the role\n\nbest,\nAlex", "minutes_ago": 2950 },
+        { "from": "Dana Whitfield", "text": "Great! Are you free tomorrow between 12 and 3 PM ET, or Friday between 10 AM and 1 PM ET?", "minutes_ago": 2900 },
+        { "from": "me", "text": "hi Dana , tomorrow anytime after 1 PM EST works for me . will this be over a phone call ?", "minutes_ago": 2890 },
+        { "from": "Dana Whitfield", "text": "Yes, a phone call! I'll send an invite for 1:30 PM ET tomorrow.", "minutes_ago": 120 },
+        { "from": "me", "text": "sounds good to me , talk then!\n\nbest ,\nAlex", "minutes_ago": 110 }
       ]
     },
     {
