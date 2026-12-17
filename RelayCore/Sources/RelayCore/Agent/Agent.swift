@@ -1,13 +1,19 @@
 import Foundation
 
 public struct AgentConfig: Sendable {
+    /// What code adds to the request prompt beyond the chat itself, for comparing in evals:
+    /// everything; all but the style line; or nothing (the request, the chat, its messages).
+    public enum Extras: String, Sendable, CaseIterable { case full, nostyle, bare }
+
     public var maxModelCalls = 4
     public var historyCount = 15
     public var exampleCount = 6
-    public init(maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6) {
+    public var extras = Extras.full
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6, extras: Extras = .full) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
         self.exampleCount = exampleCount
+        self.extras = extras
     }
 }
 
@@ -300,14 +306,14 @@ public final class Agent {
             if let picked { out += picked + "\n" }
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
-            out += "\nHow the user texts in this chat:\n\(style.render())\n"
+            if config.extras == .full { out += "\nHow the user texts in this chat:\n\(style.render())\n" }
             // Texts already in the history above aren't repeated.
             let shown = Set(history.filter(\.isFromMe).map(\.text))
-            let examples = style.examples(config.exampleCount).filter { !shown.contains($0) }
+            let examples = config.extras == .bare ? [] : style.examples(config.exampleCount).filter { !shown.contains($0) }
             if !examples.isEmpty {
                 out += "More of the user's texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
-            if mineHere < 3, !question {
+            if mineHere < 3, !question, config.extras != .bare {
                 out += "\nThe user has few texts here. If this is a professional contact, keep it polished: full sentences, correct capitalization and punctuation, no slang, no emoji.\n"
             }
             out += question
@@ -326,8 +332,8 @@ public final class Agent {
                 }
                 out += "If one clearly fits the request, use it (read_conversation first if you need more context). Otherwise ask the user one short question.\n"
             }
-            out += "\nHow the user texts in general:\n\(style.render())\n"
-            let examples = style.examples(config.exampleCount)
+            if config.extras == .full { out += "\nHow the user texts in general:\n\(style.render())\n" }
+            let examples = config.extras == .bare ? [] : style.examples(config.exampleCount)
             if !examples.isEmpty {
                 out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
