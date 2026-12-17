@@ -268,6 +268,37 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(prompt.contains(#"conversation_id "mom""#), prompt)
     }
 
+    func testEachRequestIsReadAsAReplyANewTextOrAQuestion() {
+        let cases: [(String, RequestKind)] = [
+            ("reply to that", .reply), ("respond to sam", .reply), ("reply to mom say ill be there", .reply),
+            ("let them know im 5 min late", .reply), ("tell him yes", .reply), ("answer jordan", .reply),
+            ("tell mom I'm running late", .start), ("text jordan yea see u at 11", .start),
+            ("send this to my work group chat", .start), ("ask the work chat if standup moved", .start),
+            ("let alex know I'm a few minutes late", .start),
+            ("what did mom say", .question), ("did sam reply", .question),
+        ]
+        for (request, kind) in cases { XCTAssertEqual(Resolver.kind(request), kind, request) }
+    }
+
+    func testAReplyNamesTheTextItAnswers() async throws {
+        let store = try storeWithNewTextFromJohn()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "yea omw")])])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "reply to john")
+        XCTAssertEqual(result.kind, .reply)
+        let prompt = model.calls[0][1].content!
+        XCTAssertTrue(prompt.contains("This is a reply to their newest text: [") && prompt.contains("John Park: you coming?"), prompt)
+    }
+
+    func testANewTextSaysSo() async throws {
+        let store = try makeStore()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "running late")])])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell mom I'm running late")
+        XCTAssertEqual(result.kind, .start)
+        let prompt = model.calls[0][1].content!
+        XCTAssertTrue(prompt.contains("This is a new text the user is starting, not a reply"), prompt)
+        XCTAssertFalse(prompt.contains("This is a reply"), prompt)
+    }
+
     /// The store's texts, then John texting at 1_000_900.
     func storeWithNewTextFromJohn() throws -> MessageStore {
         let store = try makeStore()

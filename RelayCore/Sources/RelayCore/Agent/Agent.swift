@@ -37,6 +37,10 @@ public struct AgentTimings: Equatable, Sendable {
     public var totalMs = 0.0
 }
 
+/// Reply: answers a text that came in. Start: a new text with nothing to answer.
+/// Question: asks about a chat and sends nothing.
+public enum RequestKind: String, Sendable { case reply, start, question }
+
 public struct AgentResult: Sendable {
     public enum Outcome: String, Sendable {
         /// The message was sent.
@@ -63,6 +67,8 @@ public struct AgentResult: Sendable {
     public var modelCalls = 0
     /// Whether the conversation was resolved on the device with confidence.
     public var resolvedConfidently = false
+    /// How Relay read the request.
+    public var kind = RequestKind.start
     public var error: String?
 }
 
@@ -143,7 +149,7 @@ public final class Agent {
         var guessed = false
         let same = resolver.samePerson(resolution, request: request)
         if !same.isEmpty {
-            let replying = Resolver.isReply(request) || Resolver.isQuestion(request)
+            let replying = Resolver.kind(request) != .start
             let pick = replying ? newestToUser(same) : textedMost(same)
             let who = Resolver.recipientWord(Resolver.tokens(request)) ?? ""
             picked = "\(same.count) chats are with someone called \"\(who)\": this is the one "
@@ -157,7 +163,8 @@ public final class Agent {
         result.resolvedConfidently = resolution.confident && !guessed
         let resolved = resolution.confident ? resolution.top?.conversation : nil
         result.conversation = resolved
-        let question = Resolver.isQuestion(request)
+        let kind = Resolver.kind(request)
+        result.kind = kind
 
         // 2. One fresh prompt with everything the model needs.
         // A chat with enough of the user's texts shows their voice there. A quiet one (or no
@@ -165,7 +172,7 @@ public final class Agent {
         let mineInChat = resolved.map { c in ((try? store.messages(conversationID: c.id, limit: 200)) ?? []).filter { $0.isFromMe && !$0.text.isEmpty }.count } ?? 0
         let voices = mineInChat >= config.quietBelow ? [] : Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
         var messages: [ChatMessage] = [.system(Self.systemPrompt + voices.joined()),
-                                       .user(prompt(request: request, resolution: resolution, question: question, latest: latest, picked: picked))]
+                                       .user(prompt(request: request, resolution: resolution, kind: kind, latest: latest, picked: picked))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -188,7 +195,7 @@ public final class Agent {
             }
             messages.append(.assistant(response.text, toolCalls: response.toolCalls))
             for call in response.toolCalls {
-                if call.name == RelayTools.sendMessage, question {
+                if call.name == RelayTools.sendMessage, kind == .question {
                     // A question never sends a text: the model gets one more try to answer it.
                     result.trace.append(ToolTraceEntry(name: call.name, status: "held: question"))
                     messages.append(.tool(id: call.id, content: ToolExecutor.encode([
@@ -284,7 +291,7 @@ public final class Agent {
 
     // MARK: Prompt
 
-    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false,
+    func prompt(request: String, resolution: Resolver.Resolution, kind: RequestKind = .start,
                 latest: Bool = false, picked: String? = nil) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -300,7 +307,8 @@ public final class Agent {
             if let picked { out += picked + "\n" }
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
-            out += question
+            out += "\n" + mode(kind, history: history)
+            out += kind == .question
                 ? "\nThe request is a question about this chat: answer it in one or two short sentences, as plain text. Don't send anything."
                 : "\nCall send_message with conversation_id \"\(top.id)\" and the exact text to send."
         } else {
@@ -338,6 +346,23 @@ public final class Agent {
         let people = c.participants.map(\.label).joined(separator: ", ")
         if c.isGroup { return "group chat \"\(c.name)\" with \(people.isEmpty ? "several people" : people)" }
         return "1:1 with \(c.name)" + (people.isEmpty || people == c.name ? "" : " (\(people))")
+    }
+
+    /// What kind of request this is, said plainly. A reply names the text it answers:
+    /// their newest. (A line asking first when the user had texted since was tried: the
+    /// model asked or re-answered at random either way, so it's left out.)
+    private func mode(_ kind: RequestKind, history: [Message]) -> String {
+        switch kind {
+        case .question:
+            return ""
+        case .start:
+            return "This is a new text the user is starting, not a reply: send what the request says. Don't answer older texts in the chat unless the request asks to.\n"
+        case .reply:
+            guard let theirs = history.last(where: { !$0.isFromMe }) else {
+                return "This is a reply, but there's no text from them here to answer: if the request gives no content, ask the user what to say.\n"
+            }
+            return "This is a reply to their newest text: \(line(theirs))\n"
+        }
     }
 
     private func line(_ m: Message) -> String {

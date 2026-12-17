@@ -255,7 +255,15 @@ struct TryCard: View {
     var body: some View {
         let r = t.result
         VStack(alignment: .leading, spacing: 6) {
-            Text(t.kind.rawValue.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(t.kind.rawValue.uppercased()).foregroundStyle(.secondary)
+                // How the agent read the words; orange when that isn't the section it came from.
+                let read = t.result.kind
+                let matches = (t.kind == .reply) == (read == .reply)
+                Text("· Relay read it as " + (read == .reply ? "a reply" : read == .start ? "a new text" : "a question"))
+                    .foregroundStyle(matches || read == .question ? Color.secondary : Color.orange)
+            }
+            .font(.caption2.weight(.semibold))
             if let arrived = t.arrived {
                 Text("↘ " + arrived).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }

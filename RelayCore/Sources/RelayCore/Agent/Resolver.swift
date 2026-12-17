@@ -215,6 +215,14 @@ public struct Resolver {
     }
 
     /// "Reply to sam", "text sam back", "answer jordan": an answer to their last text.
+    /// What a request is, from its words alone (the glasses have no mode switch): a reply
+    /// to a text that came in ("reply to that", "respond to sam", "let them know…"), a new
+    /// text the user starts ("tell mom I'm running late"), or a question about a chat.
+    public static func kind(_ request: String) -> RequestKind {
+        if isQuestion(request) { return .question }
+        return isReply(request) || pointsAtLatest(request) ? .reply : .start
+    }
+
     public static func isReply(_ request: String) -> Bool {
         !Set(tokens(request)).isDisjoint(with: ["reply", "respond", "answer", "back"])
     }
