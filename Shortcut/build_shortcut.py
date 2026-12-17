@@ -7,7 +7,8 @@ What the Shortcut does, top to bottom:
   1. Send: asks Relay for a text waiting to be sent. If there is one, sends it with
      Messages' Send Message action, then tells Relay it was sent.
   2. Sync: asks Relay which dates to fetch, runs Find Messages for that range, turns each
-     message into a dictionary of plain fields and saves them all to Relay.
+     message into a dictionary of plain fields (each chat's members only the first time
+     that chat comes up) and saves them all to Relay as one text.
 It carries two automations: "a notification from Messages or Relay arrives" (a new text,
 or Relay asking to send) and "Relay or Messages is opened" (catches texts you typed).
 Nothing in it talks to the network.
@@ -139,6 +140,11 @@ add("com.apple.MobileSMS.MessageEntity", UUID=found,
     WFContentItemSortProperty="date", WFContentItemSortOrder="Latest First",
     WFContentItemLimitEnabled=True, WFContentItemLimitNumber=text(out(wdict, "Dictionary", key("limit"))))
 
+# Chats whose members were already looked up this run, as "|id|id|".
+SEEN = {"Type": "Variable", "VariableName": "RelaySeenChats"}
+seen_start = uid()
+add("is.workflow.actions.gettext", UUID=seen_start, WFTextActionText=text("|"))
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelaySeenChats", WFInput=attachment(out(seen_start, "Text")))
 loop, results = uid(), uid()
 add("is.workflow.actions.repeat.each", UUID=loop, GroupingIdentifier=loop, WFControlFlowMode=0,
     WFInput=attachment(out(found, "Messages")))
@@ -150,6 +156,18 @@ def message(*aggs):
 
 # The chat's members, one dictionary per person, so a name stays next to its numbers.
 # Relay sends to these numbers, which is why each person's are kept together.
+# Looked up once per chat, not per message: each member is a Contacts item, and Shortcuts
+# refuses to hand an app hundreds of them ("trying to share 771 Contacts items").
+chat_id = message(prop("conversation"), prop("conversationGUID"), as_(TEXT))
+check, check_end = uid(), uid()
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=check, WFControlFlowMode=0,
+    WFInput={"Type": "Variable", "Variable": attachment(SEEN)},
+    WFCondition=99, WFConditionalActionString=text("|", chat_id, "|"))
+add("is.workflow.actions.nothing", UUID=uid())
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=check, WFControlFlowMode=1)
+seen_more = uid()
+add("is.workflow.actions.gettext", UUID=seen_more, WFTextActionText=text(SEEN, chat_id, "|"))
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelaySeenChats", WFInput=attachment(out(seen_more, "Text")))
 members, member_results = uid(), uid()
 add("is.workflow.actions.repeat.each", UUID=members, GroupingIdentifier=members, WFControlFlowMode=0,
     WFInput=attachment(message(prop("conversation"), prop("recipients"))))
@@ -170,6 +188,7 @@ dictionary([
     ("emails", [member(as_(CONTACT), field("Email Addresses"), as_(TEXT))]),
 ])
 add("is.workflow.actions.repeat.each", UUID=member_results, GroupingIdentifier=members, WFControlFlowMode=2)
+add("is.workflow.actions.conditional", UUID=check_end, GroupingIdentifier=check, WFControlFlowMode=2)
 
 dictionary([
     ("text", [message(prop("body"), as_(TEXT))]),
@@ -177,7 +196,7 @@ dictionary([
     ("from", [message(prop("author"), as_(TEXT))]),
     ("chatId", [message(prop("conversation"), prop("conversationGUID"), as_(TEXT))]),
     ("chatName", [message(prop("conversation"), prop("displayName"), as_(TEXT))]),
-    ("members", [out(member_results, "Repeat Results", as_(TEXT))]),
+    ("members", [out(check_end, "If Result", as_(TEXT))]),
 ])
 add("is.workflow.actions.repeat.each", UUID=results, GroupingIdentifier=loop, WFControlFlowMode=2)
 # One block of text, not 150 items: Shortcuts refuses to hand a long list to an app
