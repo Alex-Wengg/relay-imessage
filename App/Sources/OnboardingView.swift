@@ -90,6 +90,10 @@ struct OnboardingView: View {
                 if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
                     Text("The shortcut isn't in Shortcuts yet.").font(.subheadline)
                     Button("Add it again") { step = .add }
+                } else if message.localizedCaseInsensitiveContains("in Settings") {
+                    Instruction(items: ["Open **Settings → Apps → Shortcuts → Advanced**.",
+                                        "Turn on **Allow Sharing Large Amounts of Data**.",
+                                        "Come back and tap **Start** again."])
                 } else {
                     Recovery()
                 }

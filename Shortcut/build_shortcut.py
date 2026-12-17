@@ -180,7 +180,12 @@ dictionary([
     ("members", [out(member_results, "Repeat Results", as_(TEXT))]),
 ])
 add("is.workflow.actions.repeat.each", UUID=results, GroupingIdentifier=loop, WFControlFlowMode=2)
-relay("ImportMessagesIntent", messages=attachment(out(results, "Repeat Results")), source=text("shortcut"))
+# One block of text, not 150 items: Shortcuts refuses to hand a long list to an app
+# ("You can allow this in Settings") unless Allow Sharing Large Amounts of Data is on.
+combined = uid()
+add("is.workflow.actions.text.combine", UUID=combined, text=attachment(out(results, "Repeat Results")),
+    WFTextSeparator="New Lines")
+relay("ImportMessagesIntent", messages=attachment(out(combined, "Combined Text")), source=text("shortcut"))
 
 shortcut = {
     "WFWorkflowActions": actions,

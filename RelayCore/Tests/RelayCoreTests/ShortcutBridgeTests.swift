@@ -100,6 +100,15 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertNotEqual(try ShortcutBridge.queueSetupTest(store: store, to: "+1 647 555 0199").id, item.id, "a new number gets its own test")
     }
 
+    func testAllMessagesInOneTextAreSplit() throws {
+        let a = #"{"text":"see you at 6","date":"1765900000","from":"Mom","chatId":"c1","chatName":"","members":"{\"name\":\"Mom\",\"phones\":\"+1 416 555 0100\"}"}"#
+        let b = #"{"text":"ok","date":"1765900060","from":"","chatId":"c1","chatName":"","members":""}"#
+        let parsed = ImportPayload.parse([a + "\n" + b], ownerNames: ["Alex"])
+        XCTAssertEqual(parsed.messages.count, 2)
+        XCTAssertEqual(parsed.rejected, [])
+        XCTAssertEqual(parsed.messages.map(\.isFromMe), [false, true])
+    }
+
     func testOldDatabaseGetsTheNewColumn() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("relay-\(UUID().uuidString).sqlite").path
         defer { try? FileManager.default.removeItem(atPath: path) }

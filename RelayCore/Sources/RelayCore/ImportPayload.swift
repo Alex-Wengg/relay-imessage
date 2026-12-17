@@ -16,7 +16,13 @@ public enum ImportPayload {
         for item in items {
             guard let data = item.data(using: .utf8),
                   let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
-                out.rejected.append(item)
+                // The shortcut sends every message in one text, one object per line.
+                let many = jsonObjects(in: item)
+                if many.isEmpty { out.rejected.append(item) }
+                for obj in many {
+                    if let msg = message(from: obj, ownerNames: ownerNames) { out.messages.append(msg) }
+                    else { out.rejected.append(String(describing: obj)) }
+                }
                 continue
             }
             let objects: [[String: Any]]
