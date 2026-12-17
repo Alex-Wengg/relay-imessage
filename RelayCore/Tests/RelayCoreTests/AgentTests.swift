@@ -159,22 +159,13 @@ final class ResolverTests: XCTestCase {
 
 // MARK: Style
 
-final class StyleProfileTests: XCTestCase {
-    func mine(_ texts: [String], chat: String = "c") -> [Message] {
-        texts.enumerated().map { i, t in
-            Message(guid: "m\(i)", conversationID: chat, senderName: nil, senderHandle: nil, isFromMe: true,
-                    text: t, date: Date(timeIntervalSince1970: Double(i) * 600), source: "test")
-        }
-    }
-
+final class TextHabitsTests: XCTestCase {
     func testFeatures() {
-        let texts = ["yea im down", "lol ok", "u coming?", "yea", "omw rn", "haha yea for sure",
-                     "nah not tonight", "yea 😂", "k see u there", "sounds good"]
-        let p = StyleProfile.build(chat: mine(texts), global: [])
+        let p = TextHabits(["yea im down", "lol ok", "u coming?", "yea", "omw rn", "haha yea for sure",
+                            "nah not tonight", "yea 😂", "k see u there", "sounds good"])
         XCTAssertEqual(p.sampleCount, 10)
         XCTAssertEqual(p.lowercaseStartShare, 1.0)
         XCTAssertEqual(p.noEndPunctuationShare, 0.9, accuracy: 0.001)
-        XCTAssertEqual(p.endQuestionShare, 0.1, accuracy: 0.001)
         XCTAssertEqual(p.variants["yeah"], "yea")
         XCTAssertEqual(p.variants["you"], "u")
         XCTAssertEqual(p.variants["right now"], "rn")
@@ -184,36 +175,13 @@ final class StyleProfileTests: XCTestCase {
         XCTAssertEqual(p.laughs["lol"], 1)
         XCTAssertEqual(p.laughs["haha"], 1)
         XCTAssertEqual(p.medianWords, 2)
-        let block = p.render()
-        XCTAssertTrue(block.contains("writes in lowercase"), block)
-        XCTAssertTrue(block.contains("says 'yea' not 'yeah'"), block)
-        XCTAssertTrue(block.contains("usually no ending punctuation"), block)
-        XCTAssertEqual(p.examples(2), ["sounds good", "k see u there"])
     }
 
     func testFormalStyle() {
-        let texts = ["Hi Dana, thanks for the update.", "Sounds good. I'll send it Monday.", "Yes, that works for me.",
-                     "Thank you!", "Could we move it to 3pm?"]
-        let p = StyleProfile.build(chat: mine(texts), global: [])
+        let p = TextHabits(["Hi Dana, thanks for the update.", "Sounds good. I'll send it Monday.", "Yes, that works for me.",
+                            "Thank you!", "Could we move it to 3pm?"])
         XCTAssertEqual(p.lowercaseStartShare, 0)
-        XCTAssertTrue(p.render().contains("capitalizes the first word"))
-        XCTAssertTrue(p.render().contains("often ends with a period"), p.render())
-    }
-
-    func testSplitTexts() {
-        var msgs = mine(["wait", "actually", "nvm", "ok so", "im here"])
-        for i in msgs.indices { msgs[i].date = Date(timeIntervalSince1970: Double(i) * 20) }
-        let p = StyleProfile.build(chat: msgs, global: [])
-        XCTAssertGreaterThanOrEqual(p.splitShare, 0.5)
-        XCTAssertTrue(p.render().contains("splits"))
-    }
-
-    func testFallsBackToGlobal() {
-        let global = mine(["yea", "lol", "omw", "k", "yea sure", "haha"], chat: "other")
-        let p = StyleProfile.build(chat: [], global: global)
-        XCTAssertEqual(p.scope, "all chats")
-        XCTAssertEqual(p.sampleCount, 6)
-        XCTAssertEqual(p.examples(1), ["haha"]) // newest first
+        XCTAssertGreaterThanOrEqual(p.endPeriodShare, 0.4)
     }
 }
 
@@ -294,10 +262,9 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(result.conversation?.id, "mom")
         XCTAssertEqual(result.trace, [ToolTraceEntry(name: "send_message", status: "sent")])
         XCTAssertEqual(result.timings.modelMs, [400])
-        // The first prompt already carried the chat and the user's style.
+        // The first prompt already carried the chat.
         let prompt = model.calls[0][1].content ?? ""
         XCTAssertTrue(prompt.contains("are you coming for dinner sunday?"), prompt)
-        XCTAssertTrue(prompt.contains("How the user texts in this chat"), prompt)
         XCTAssertTrue(prompt.contains(#"conversation_id "mom""#), prompt)
     }
 

@@ -97,8 +97,7 @@ public enum Register: String, Sendable, CaseIterable {
     /// A few words per habit, from the user's texts in one chat: "lowercase", "'yea'",
     /// "😂 often", or "opens with 'Hi …,'", "signs off 'Thanks'".
     public static func card(_ texts: [String]) -> [String] {
-        var p = StyleProfile(scope: "")
-        p.measure(texts)
+        let p = TextHabits(texts)
         guard p.sampleCount > 0 else { return [] }
         var out: [String] = []
         let n = Double(p.sampleCount)
@@ -116,7 +115,6 @@ public enum Register: String, Sendable, CaseIterable {
         if Double(thanks) / n >= 0.25 { out.append("says thanks") }
         if p.emojiShare >= 0.3 { out.append("\(p.topEmojis.prefix(2).joined()) often") }
         else if p.emojiShare >= 0.1 { out.append("some emoji") } else { out.append("no emoji") }
-        if p.splitShare >= 0.3 { out.append("several short texts") }
         out.append("~\(p.medianWords) words")
         return out
     }

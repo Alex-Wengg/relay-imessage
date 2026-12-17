@@ -40,11 +40,9 @@ while let a = args.next() {
     case "--fixture": fixturePath = args.next() ?? fixturePath
     case "--only": only = args.next()
     case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
-    case "--extras": EvalSettings.config.extras = AgentConfig.Extras(rawValue: args.next() ?? "") ?? .full
-    case "--guides": EvalSettings.config.guides = AgentConfig.Guides(rawValue: args.next() ?? "") ?? .always
     case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only core|loop|hide|recipients|suite] [--extras full|nostyle|bare] [--guides always|quiet] [--repeat N] [--commands PATH]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only core|loop|hide|recipients|suite] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -146,7 +144,7 @@ func cell(_ s: String, _ w: Int) -> String {
 }
 
 let client = OpenRouterClient(apiKey: apiKey, model: model)
-print("model: \(model)   fixture: \(fixturePath)   prompt extras: \(EvalSettings.config.extras.rawValue), guides: \(EvalSettings.config.guides.rawValue)\n")
+print("model: \(model)   fixture: \(fixturePath)\n")
 
 var totals: [Double] = []
 var firstCalls: [Double] = []
@@ -184,7 +182,7 @@ if only == nil || only == "hide" {
         let usedWords = Set((mineBefore + mineElsewhere).flatMap(promptWordsIn))
         for _ in 0..<repeats {
         let store = try makeStore(truncate: (chat.id, idx))
-        let agent = Agent(store: store, model: client, sender: NoopSender(), config: EvalSettings.config)
+        let agent = Agent(store: store, model: client, sender: NoopSender())
         let result = await agent.run(request: instruction)
         let predicted = result.message ?? result.text
         let agreement = result.message == nil ? 0 : styleAgreement(real: real, predicted: predicted)
@@ -232,7 +230,7 @@ if only == nil || only == "recipients" {
     for c in cases {
         let store = try makeStore()
         try store.setAlias("jojo", conversationID: "jordan")
-        let agent = Agent(store: store, model: client, sender: NoopSender(), config: EvalSettings.config)
+        let agent = Agent(store: store, model: client, sender: NoopSender())
         let r = await agent.run(request: c.command)
         totals.append(r.timings.totalMs)
         if let first = r.timings.modelMs.first { firstCalls.append(first) }
@@ -351,7 +349,7 @@ if only == nil || only == "suite" {
             try Register.setGuide(guide, for: r, from: id, store: store)
         }
         for c in cases {
-            let r = await Agent(store: store, model: client, sender: NoopSender(), config: EvalSettings.config).run(request: c.command)
+            let r = await Agent(store: store, model: client, sender: NoopSender()).run(request: c.command)
             runMs.append(r.timings.totalMs)
             let text = r.outcome == .reply ? r.text : (r.message ?? r.text)
             var wrong: [String] = []

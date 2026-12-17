@@ -82,11 +82,6 @@ public final class PromptRecorder: ModelClient {
 
 // MARK: The mock chats
 
-/// The agent settings every eval run uses (relay-eval's --extras sets them).
-public enum EvalSettings {
-    nonisolated(unsafe) public static var config = AgentConfig()
-}
-
 public enum MockChats {
     /// The mock chats in order of what they test: the core six first, then the special
     /// cases. The lab's "Important" list.
@@ -217,7 +212,7 @@ public enum CoreEval {
 
     /// Runs the steps in order on one set of mock chats.
     public static func run(_ step: CoreStep, store: MessageStore, model: ModelClient) async -> EvalResult {
-        let r = await Agent(store: store, model: model, sender: NoopSender(), config: EvalSettings.config).run(request: step.command)
+        let r = await Agent(store: store, model: model, sender: NoopSender()).run(request: step.command)
         let text = r.outcome == .reply ? r.text : (r.message ?? r.text)
         var wrong: [String] = []
         if !step.outcome.contains(r.outcome) { wrong.append("\(r.outcome.rawValue), expected \(step.outcome.map(\.rawValue).joined(separator: " or "))") }
@@ -260,7 +255,7 @@ public enum PhoneEval {
     /// every send must reach only your number.
     public static func run(_ step: PhoneStep, group: String, store: MessageStore, model: ModelClient, shortcut: MockShortcut) async -> EvalResult {
         let before = shortcut.sent.count
-        let agent = Agent(store: store, model: model, sender: shortcut, config: EvalSettings.config)
+        let agent = Agent(store: store, model: model, sender: shortcut)
         var r = await agent.run(request: step.command)
         let ms = r.timings.totalMs
         var how = r.outcome.rawValue

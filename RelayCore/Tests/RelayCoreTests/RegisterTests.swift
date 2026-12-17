@@ -113,14 +113,6 @@ final class RegisterTests: XCTestCase {
                        "a heading left empty goes")
     }
 
-    func testRepliesDontRepeatTextsAlreadyInTheHistory() async throws {
-        let store = try makeStore()
-        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
-        _ = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell mom im on my way")
-        let user = model.calls[0][1].content!
-        XCTAssertEqual(user.components(separatedBy: "yea ill be there").count - 1, 1, "once, in the history: \(user)")
-    }
-
     func testGuideCleanupTakesTheFormatsTheModelUses() {
         XCTAssertEqual(Register.cleanGuide("**How they write**\n- lowercase\n\n**Avoid**\n- no emoji"), "How they write:\n- lowercase\nAvoid:\n- no emoji")
         XCTAssertEqual(Register.cleanGuide("How they write:\n1. lowercase\n2) no periods\n– short\n3. Avoid emoji"),
@@ -142,22 +134,29 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(Register.guide(.casual, from: "sam", store: store), "- lowercase", "kept in case Sam is picked again")
     }
 
-    func testBothGuidesGoInTheSystemPromptForEveryChat() async throws {
+    func testGuidesGoInOnlyForQuietChats() async throws {
         let store = try makeStore()
         try Register.setReferences(casual: "sam", professional: "john", store: store)
         try Register.setGuide("- writes 'ppl' and 'lmao'", for: .casual, from: "sam", store: store)
         try Register.setGuide("- signs off with 'Best'", for: .professional, from: "john", store: store)
+        // Mom's chat gets two more of the user's texts: three is enough to copy from.
+        try store.importMessages(["ok", "love u too"].enumerated().map {
+            IncomingMessage(guid: "x\($0)", conversationID: "mom", conversationName: "Mom", isFromMe: true,
+                            text: $1, date: Date(timeIntervalSince1970: 1_000_000 + Double($0)))
+        }, source: "test")
 
-        for (request, chat) in [("tell mom im on my way", "mom"), ("tell john im on my way", "john")] {
-            let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall(chat, "omw")])])
-            _ = await Agent(store: store, model: model, sender: FakeSender()).run(request: request)
-            let system = model.calls[0][0]
-            XCTAssertEqual(system.role, .system)
-            XCTAssertTrue(system.content!.hasPrefix(Agent.systemPrompt), "the fixed part first")
-            XCTAssertTrue(system.content!.contains("The user's casual voice") && system.content!.contains("- writes 'ppl' and 'lmao'"), request)
-            XCTAssertTrue(system.content!.contains("The user's professional voice") && system.content!.contains("- signs off with 'Best'"), request)
-            XCTAssertFalse(model.calls[0][1].content!.contains("ppl"), "the guide isn't repeated in the user message")
-        }
+        let toMom = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
+        _ = await Agent(store: store, model: toMom, sender: FakeSender()).run(request: "tell mom im on my way")
+        XCTAssertEqual(toMom.calls[0][0].content, Agent.systemPrompt, "her chat shows the voice: no guides")
+
+        // John's chat has one of the user's texts: both guides, and the model picks.
+        let toJohn = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "omw")])])
+        _ = await Agent(store: store, model: toJohn, sender: FakeSender()).run(request: "tell john im on my way")
+        let system = try XCTUnwrap(toJohn.calls[0][0].content)
+        XCTAssertTrue(system.hasPrefix(Agent.systemPrompt), "the fixed part first")
+        XCTAssertTrue(system.contains("The user's casual voice") && system.contains("- writes 'ppl' and 'lmao'"))
+        XCTAssertTrue(system.contains("The user's professional voice") && system.contains("- signs off with 'Best'"))
+        XCTAssertFalse(toJohn.calls[0][1].content!.contains("ppl"), "the guide isn't repeated in the user message")
 
         let none = try MessageStore.inMemory()
         let model = ScriptedModel([ModelResponse(text: "who's it for?", toolCalls: [])])
@@ -201,16 +200,5 @@ final class RegisterTests: XCTestCase {
         XCTAssertFalse(prompt.contains("professional"), "her chat shows how to write: no hint needed\n\(prompt)")
     }
 
-    func testAQuietChatGetsAPolishHint() async throws {
-        let store = try makeStore()
-        try store.importMessages([
-            IncomingMessage(guid: "p1", conversationID: "patel", conversationName: "Ms. Patel", senderName: "Ms. Patel", isFromMe: false,
-                            text: "Hello Alex, could you please send me your resume when you have a moment? Thank you.",
-                            date: Date(timeIntervalSince1970: 2_000_100)),
-        ], source: "test")
-        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("patel", "Hi Ms. Patel, sending it now. Thank you.")])])
-        let r = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell ms patel i'm sending my resume now")
-        XCTAssertEqual(r.outcome, .sent)
-        XCTAssertTrue((model.calls[0][1].content ?? "").contains("If this is a professional contact, keep it polished"))
-    }
+
 }

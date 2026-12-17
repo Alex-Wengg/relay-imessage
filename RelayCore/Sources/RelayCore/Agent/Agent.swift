@@ -1,25 +1,15 @@
 import Foundation
 
 public struct AgentConfig: Sendable {
-    /// What code adds to the request prompt beyond the chat itself, for comparing in evals:
-    /// everything; all but the style line; or nothing (the request, the chat, its messages).
-    public enum Extras: String, Sendable, CaseIterable { case full, nostyle, bare }
-    /// When the voice guides go in: on every request, or only when the chat has too few
-    /// of the user's texts to copy (the model reads the rest from the chat itself).
-    public enum Guides: String, Sendable, CaseIterable { case always, quiet }
-
     public var maxModelCalls = 4
     public var historyCount = 15
-    public var exampleCount = 6
-    public var extras = Extras.full
-    public var guides = Guides.always
-    /// Fewer of the user's texts than this in a chat and it counts as quiet.
-    public static let quietBelow = 3
-    public init(maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6, extras: Extras = .full) {
+    /// A chat with fewer of the user's texts than this is quiet: there's too little to copy,
+    /// so the voice guides go in. Otherwise the model reads the voice from the chat itself.
+    public var quietBelow = 3
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15, quietBelow: Int = 3) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
-        self.exampleCount = exampleCount
-        self.extras = extras
+        self.quietBelow = quietBelow
     }
 }
 
@@ -101,12 +91,12 @@ public final class Agent {
     work chat if standup moved", or a question, like "what did mom say?".
 
     Rules:
-    - Write the message in the user's own voice to this person or group. Match the style notes and the \
-    example texts exactly: casing, punctuation, spelling variants, emoji habits and length.
+    - Write the message in the user's own voice to this person or group. Match their own texts in this \
+    chat exactly: casing, punctuation, spelling variants, emoji habits and length.
     - Copy the user's habits (casing, punctuation, shorthand) but never their typos: spell every word \
     correctly. Use only words and phrases the user's own texts show; add no stock phrases of your own.
     - The request is dictated speech, transcribed: its casing, punctuation and wording are not how \
-    the user texts. Take only its meaning; take the style from the notes and examples for this chat. \
+    the user texts. Take only its meaning; take the style from the user's texts in this chat. \
     Users write differently to different people (e.g. capitalized full sentences to a recruiter, \
     lowercase to friends), so this chat's own texts outrank everything else.
     - Never mention being an AI or an assistant, and never refer to "the user".
@@ -170,10 +160,10 @@ public final class Agent {
         let question = Resolver.isQuestion(request)
 
         // 2. One fresh prompt with everything the model needs.
-        // Both voice guides go in the system prompt; the model decides which fits the chat.
+        // A chat with enough of the user's texts shows their voice there. A quiet one (or no
+        // clear chat) gets both voice guides in the system prompt, and the model decides which fits.
         let mineInChat = resolved.map { c in ((try? store.messages(conversationID: c.id, limit: 200)) ?? []).filter { $0.isFromMe && !$0.text.isEmpty }.count } ?? 0
-        let useGuides = config.guides == .always || mineInChat < AgentConfig.quietBelow
-        let voices = !useGuides ? [] : Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
+        let voices = mineInChat >= config.quietBelow ? [] : Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
         var messages: [ChatMessage] = [.system(Self.systemPrompt + voices.joined()),
                                        .user(prompt(request: request, resolution: resolution, question: question, latest: latest, picked: picked))]
 
@@ -300,13 +290,9 @@ public final class Agent {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE MMM d, h:mm a"
         var out = "Request: \"\(request)\"\nNow: \(f.string(from: now()))\n\n"
-        let global = (try? store.myMessages(limit: 200)) ?? []
 
         if resolution.confident, let top = resolution.top?.conversation {
             let history = (try? store.messages(conversationID: top.id, limit: config.historyCount)) ?? []
-            let chatForStyle = (try? store.messages(conversationID: top.id, limit: 200)) ?? history
-            let mineHere = chatForStyle.filter { $0.isFromMe && !$0.text.isEmpty }.count
-            let style = StyleProfile.build(chat: chatForStyle, global: global)
             out += "Conversation (matched on this phone): id \"\(top.id)\"; \(describe(top))\n"
             if latest {
                 out += "The request names no one, so this is the chat with the newest text to the user, the one they just saw: \"that\", \"them\", \"this guy\" and the like mean this chat.\n"
@@ -314,21 +300,10 @@ public final class Agent {
             if let picked { out += picked + "\n" }
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
-            if config.extras == .full { out += "\nHow the user texts in this chat:\n\(style.render())\n" }
-            // Texts already in the history above aren't repeated.
-            let shown = Set(history.filter(\.isFromMe).map(\.text))
-            let examples = config.extras == .bare ? [] : style.examples(config.exampleCount).filter { !shown.contains($0) }
-            if !examples.isEmpty {
-                out += "More of the user's texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
-            }
-            if mineHere < 3, !question, config.extras != .bare {
-                out += "\nThe user has few texts here. If this is a professional contact, keep it polished: full sentences, correct capitalization and punctuation, no slang, no emoji.\n"
-            }
             out += question
                 ? "\nThe request is a question about this chat: answer it in one or two short sentences, as plain text. Don't send anything."
                 : "\nCall send_message with conversation_id \"\(top.id)\" and the exact text to send."
         } else {
-            let style = StyleProfile.build(chat: [], global: global)
             if resolution.candidates.isEmpty {
                 out += "No conversation matched on this phone. Use search_conversations, or ask who it's for.\n"
             } else {
@@ -339,11 +314,6 @@ public final class Agent {
                     out += recent.map { "   " + line($0) }.joined(separator: "\n") + (recent.isEmpty ? "" : "\n")
                 }
                 out += "If one clearly fits the request, use it (read_conversation first if you need more context). Otherwise ask the user one short question.\n"
-            }
-            if config.extras == .full { out += "\nHow the user texts in general:\n\(style.render())\n" }
-            let examples = config.extras == .bare ? [] : style.examples(config.exampleCount)
-            if !examples.isEmpty {
-                out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
         }
         return out
