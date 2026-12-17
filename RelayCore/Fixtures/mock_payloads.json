@@ -88,6 +88,20 @@
    "members": ""
   },
   {
+   "text": "Can you hop on a quick call right now? Have a question about the timeline.",
+   "minutes_ago": 45,
+   "from": "Daniel Price",
+   "chatId": "",
+   "chatName": "Daniel Price",
+   "members": [
+    {
+     "name": "Daniel Price",
+     "phones": "+15550100151",
+     "emails": ""
+    }
+   ]
+  },
+  {
    "text": "Call grandma this week, it's her birthday Thursday",
    "minutes_ago": 50,
    "from": "Mom",
@@ -224,6 +238,34 @@
    "chatId": "",
    "chatName": "Dana Whitfield",
    "members": ""
+  },
+  {
+   "text": "Hi, this is Dave from Brightline Plumbing confirming your appointment tomorrow at 9 AM. Please reply to confirm.",
+   "minutes_ago": 130,
+   "from": "+1 (905) 555-0163",
+   "chatId": "",
+   "chatName": "+1 (905) 555-0163",
+   "members": [
+    {
+     "name": "No Name",
+     "phones": "+19055550163",
+     "emails": ""
+    }
+   ]
+  },
+  {
+   "text": "Hi Alex, this is Grace from Parkview Property Management. We need to schedule your unit's annual inspection. Would Tuesday between 10 AM and 12 PM work?",
+   "minutes_ago": 150,
+   "from": "Grace Lin",
+   "chatId": "",
+   "chatName": "Grace Lin",
+   "members": [
+    {
+     "name": "Grace Lin",
+     "phones": "+15550100161",
+     "emails": ""
+    }
+   ]
   },
   {
    "text": "Thanks for following up, Alex. Good news, the client is open to remote in Canada. Are you free for a call tomorrow at 11 AM ET?",
@@ -642,6 +684,14 @@
    "members": ""
   },
   {
+   "text": "for sure , i'll have it to you by friday",
+   "minutes_ago": 1995,
+   "from": "",
+   "chatId": "",
+   "chatName": "Daniel Price",
+   "members": ""
+  },
+  {
    "text": "deploy is green, merging the migration",
    "minutes_ago": 2000,
    "from": "Priya Shah",
@@ -655,6 +705,30 @@
    "from": "Grandpa Joe",
    "chatId": "",
    "chatName": "Grandpa Joe",
+   "members": ""
+  },
+  {
+   "text": "Will do. Could you send the updated timeline by Friday?",
+   "minutes_ago": 2000,
+   "from": "Daniel Price",
+   "chatId": "",
+   "chatName": "Daniel Price",
+   "members": ""
+  },
+  {
+   "text": "thanks , let me know if you have any questions",
+   "minutes_ago": 2590,
+   "from": "",
+   "chatId": "",
+   "chatName": "Daniel Price",
+   "members": ""
+  },
+  {
+   "text": "Hi Alex, thanks for the proposal. The team is reviewing it this week.",
+   "minutes_ago": 2600,
+   "from": "Daniel Price",
+   "chatId": "",
+   "chatName": "Daniel Price",
    "members": ""
   },
   {

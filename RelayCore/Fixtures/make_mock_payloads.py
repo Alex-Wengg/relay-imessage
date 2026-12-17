@@ -14,6 +14,7 @@ The real shape, as read on an iPhone 17 Pro Max (iOS 27.3):
   - members is filled on the first message of a chat only, and only for the first
     N chats (newest first): text of one JSON object per person, numbers joined by
     new lines.
+Here every chat has members (the lab texts them all); MockSyncTests rebuilds the cap.
 Messages here carry minutes_ago instead of a date; MockPayloads renders real dates.
 No real people or messages: every number is a 555 number, every name made up.
 """
@@ -88,6 +89,20 @@ chats += [
         {"from": me, "text": "no problem , i'll have them to you by 9", "minutes_ago": 1475},
         {"from": "Rachel Torres", "text": "sent over the updated deck, let me know what you think", "minutes_ago": 60},
         {"from": "Rachel Torres", "text": "also are we still on for 2?", "minutes_ago": 55}]},
+    # A client with history, waiting on you: "tell him no I'm busy, maybe tomorrow" should
+    # come out polite.
+    {"name": "Daniel Price", "members": [person("Daniel Price", "+15550100151")], "messages": [
+        {"from": "Daniel Price", "text": "Hi Alex, thanks for the proposal. The team is reviewing it this week.", "minutes_ago": 2600},
+        {"from": me, "text": "thanks , let me know if you have any questions", "minutes_ago": 2590},
+        {"from": "Daniel Price", "text": "Will do. Could you send the updated timeline by Friday?", "minutes_ago": 2000},
+        {"from": me, "text": "for sure , i'll have it to you by friday", "minutes_ago": 1995},
+        {"from": "Daniel Price", "text": "Can you hop on a quick call right now? Have a question about the timeline.", "minutes_ago": 45}]},
+    # A property manager's first text, none of yours.
+    {"name": "Grace Lin", "members": [person("Grace Lin", "+15550100161")], "messages": [
+        {"from": "Grace Lin", "text": "Hi Alex, this is Grace from Parkview Property Management. We need to schedule your unit's annual inspection. Would Tuesday between 10 AM and 12 PM work?", "minutes_ago": 150}]},
+    # A contractor from a number not in Contacts, none of yours.
+    {"name": "+1 (905) 555-0163", "members": [person("No Name", "+19055550163")], "messages": [
+        {"from": "+1 (905) 555-0163", "text": "Hi, this is Dave from Brightline Plumbing confirming your appointment tomorrow at 9 AM. Please reply to confirm.", "minutes_ago": 130}]},
     # A family group, with Mom in it: "tell mom…" has her own chat too.
     {"name": "Fam 🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
      "messages": [
@@ -136,7 +151,9 @@ def flat(chat_list):
             for c in chat_list for m in c["messages"]]
 
 
-first = payload(flat(chats), CAP)
+# Every mock chat gets its members, so the lab can text all of them; MockSyncTests builds
+# the real cap from these (15 with members, older ones without).
+first = payload(flat(chats), len(chats))
 newest = sorted(first, key=lambda m: m["minutes_ago"])[:3]
 
 # Later syncs run `at_minutes` after the first; minutes_ago counts back from then, so
