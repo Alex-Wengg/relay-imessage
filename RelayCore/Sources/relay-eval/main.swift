@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import RelayCore
 
@@ -284,7 +285,20 @@ final class MockShortcut: MessageSender {
 if only == "voice" {
     print("\nEval 5: the AI writes a guide to each voice, then the same text both ways")
     let store = try makeStore()
-    let picks = Register.guess(store: store)
+    // The Mac's copy of Apple's spelling dictionary, standing in for the iPhone's.
+    let spell = NSSpellChecker.shared
+    let knows: (String) -> Bool = { w in
+        spell.checkSpelling(of: w, startingAt: 0, language: "en_US", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+    }
+    print("word error rate, your texts in each chat's last 10 messages:")
+    for c in try store.conversations() {
+        let mine = try store.messages(conversationID: c.id, limit: 10).filter(\.isFromMe).map(\.text)
+        let counts = mine.map { Register.wordErrors($0, knows: knows) }
+        let words = counts.reduce(0) { $0 + $1.words }, errors = counts.reduce(0) { $0 + $1.errors }
+        print("  \(c.name.padding(toLength: 16, withPad: " ", startingAt: 0)) \(mine.count) texts  \(errors)/\(words) words = \(words == 0 ? 0 : 100 * errors / words)%\(mine.count < 3 ? "  (under 3 texts: skipped)" : "")")
+    }
+    let picks = Register.guess(store: store, knows: knows)
+    print("picks: casual \(picks.casual?.name ?? "none"), professional \(picks.professional?.name ?? "none")")
     // Names in the chats must not leak into a guide: it describes habits, not content.
     let names = Set(fixture.conversations.flatMap { c in c.participants.compactMap(\.name) + [c.name] }
         .flatMap { $0.split(separator: " ").map { $0.lowercased() } }.filter { $0.count >= 3 })

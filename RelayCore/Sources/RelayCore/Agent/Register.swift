@@ -11,6 +11,7 @@ public enum Register: String, Sendable, CaseIterable {
     static let slang: Set<String> = [
         "yea", "ya", "yeh", "u", "ur", "tmrw", "tmr", "lol", "lmao", "lmfao", "gonna", "wanna", "omg", "idk", "rn",
         "omw", "k", "kk", "bro", "dude", "yo", "nah", "thx", "pls", "plz", "bc", "cuz", "wyd", "hbu", "ngl", "tbh", "fr",
+        "ppl", "exp", "gg", "ggwp", "nvm", "smh", "imo", "ofc", "prolly", "prob", "tho", "rly", "convo", "bday",
     ]
     static let politePhrases = ["please", "could you", "would you", "let me know", "looking forward", "happy to",
                                 "kindly", "would be great", "i appreciate", "appreciate it"]
@@ -128,32 +129,47 @@ public enum Register: String, Sendable, CaseIterable {
         if let professional { try setLabel(.professional, for: professional, store: store) }
     }
 
-    /// Relay's starting picks, which the user can change: professional is the chat whose
-    /// texts read most polished (a median score of +2 or more), casual is simply the
-    /// chat the user texts in most. Only chats with 3 or more of the user's texts and
-    /// someone else in them count, and real chats come before sample ones.
-    public static func guess(store: MessageStore) -> (casual: Conversation?, professional: Conversation?) {
-        struct Scored { var conv: Conversation; var median: Double; var mine: Int }
-        var scored: [Scored] = []
+    /// A text's word errors, for the picks: shorthand on the list ("u", "lol", "ppl"),
+    /// or a word the phone's dictionary doesn't know ("teh", "ggwp"). Names (capitalized
+    /// after the first word), numbers and words with an apostrophe are never errors.
+    /// `knows` is the iPhone's dictionary, in the app.
+    public static func wordErrors(_ text: String, knows: (String) -> Bool) -> (errors: Int, words: Int) {
+        let words = text.replacingOccurrences(of: "\u{2019}", with: "'")
+            .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") })
+            .filter { $0.contains(where: \.isLetter) }
+        var errors = 0
+        for (i, w) in words.enumerated() {
+            let lower = w.lowercased()
+            if slang.contains(lower) || lower.hasPrefix("haha") { errors += 1; continue }
+            if w.contains(where: \.isNumber) || w.contains("'") { continue }
+            if i > 0, w.first?.isUppercase == true { continue }
+            if !knows(String(w)) { errors += 1 }  // as written: "Thursday" is a word, "thursday" isn't
+        }
+        return (errors, words.count)
+    }
+
+    /// Relay's starting picks, which the user can change. Each chat's word error rate
+    /// comes from the user's texts in its last 10 messages: the most errors is the
+    /// casual pick, the fewest the professional one. Only chats with 3 or more of the
+    /// user's texts and someone else in them count, and real chats come before samples.
+    public static func guess(store: MessageStore, knows: (String) -> Bool = { _ in true })
+        -> (casual: Conversation?, professional: Conversation?) {
+        struct Rated { var conv: Conversation; var rate: Double; var words: Int }
+        var rated: [Rated] = []
         for c in (try? store.conversations(limit: 1000)) ?? [] where c.id != "setup-test" {
-            let msgs = (try? store.messages(conversationID: c.id, limit: 50)) ?? []
+            let msgs = (try? store.messages(conversationID: c.id, limit: 10)) ?? []
             let mine = texts(msgs, fromMe: true)
             guard mine.count >= 3, msgs.contains(where: { !$0.isFromMe }) else { continue }
-            scored.append(Scored(conv: c, median: median(mine.map(score)), mine: mine.count))
+            let counts = mine.map { wordErrors($0, knows: knows) }
+            let words = counts.reduce(0) { $0 + $1.words }
+            guard words > 0 else { continue }
+            rated.append(Rated(conv: c, rate: Double(counts.reduce(0) { $0 + $1.errors }) / Double(words), words: words))
         }
-        func pick(_ fits: (Scored) -> Bool, _ better: (Scored, Scored) -> Bool) -> Conversation? {
-            let real = scored.filter { !$0.conv.id.hasPrefix(SampleChats.prefix) }
-            let samples = scored.filter { $0.conv.id.hasPrefix(SampleChats.prefix) }
-            for pool in [real, samples] {
-                if let best = pool.filter(fits).max(by: { better($1, $0) }) { return best.conv }
-            }
-            return nil
-        }
-        let professional = pick({ $0.median >= 2 }) { a, b in a.median != b.median ? a.median > b.median : a.mine > b.mine }
-        let casual = pick({ $0.conv.id != professional?.id }) { a, b in
-            a.mine != b.mine ? a.mine > b.mine : (a.conv.lastMessageAt ?? .distantPast) > (b.conv.lastMessageAt ?? .distantPast)
-        }
-        return (casual, professional)
+        let real = rated.filter { !$0.conv.id.hasPrefix(SampleChats.prefix) }
+        let sorted = (real.isEmpty ? rated : real).sorted { $0.rate != $1.rate ? $0.rate < $1.rate : $0.words > $1.words }
+        // One chat: casual, since most chats are.
+        guard sorted.count >= 2 else { return (sorted.first?.conv, nil) }
+        return (sorted.last!.conv, sorted.first!.conv)
     }
 
     // MARK: Setup screen

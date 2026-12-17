@@ -21,7 +21,7 @@ import SwiftUI
     func load(_ model: AppModel) {
         guard !loaded else { return }
         loaded = true
-        let guess = Register.guess(store: model.store)
+        let guess = Register.guess(store: model.store, knows: PhoneDictionary.check)
         set(.casual, Register.reference(.casual, store: model.store) ?? guess.casual, model)
         set(.professional, Register.reference(.professional, store: model.store) ?? guess.professional, model)
     }

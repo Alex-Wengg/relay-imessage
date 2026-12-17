@@ -20,6 +20,31 @@ final class RegisterTests: XCTestCase {
         }
     }
 
+    func testWordErrors() {
+        let knows: (String) -> Bool = { !["teh", "ggwp", "sooo"].contains($0) }
+        XCTAssertEqual(Register.wordErrors("lol ppl r wild ggwp", knows: knows).errors, 3, "lol, ppl (list), ggwp (dictionary)")
+        XCTAssertEqual(Register.wordErrors("sooo good, teh best", knows: knows).errors, 2)
+        XCTAssertEqual(Register.wordErrors("Hi Dana, I met Okafor at 4pm. Don't worry.", knows: { $0 != "okafor" }).errors, 0,
+                       "names, numbers and apostrophes aren't errors")
+        XCTAssertEqual(Register.wordErrors("Thanks, see you then.", knows: knows).words, 4)
+    }
+
+    func testPicksSortChatsByWordErrorRate() throws {
+        let store = try MessageStore.inMemory()
+        func chat(_ id: String, _ mine: [String]) -> [IncomingMessage] {
+            [IncomingMessage(guid: "\(id)-them", conversationID: id, conversationName: id, senderName: "them", isFromMe: false,
+                             text: "hey", date: Date(timeIntervalSince1970: 1))]
+            + mine.enumerated().map { IncomingMessage(guid: "\(id)-\($0)", conversationID: id, conversationName: id, isFromMe: true,
+                                                     text: $1, date: Date(timeIntervalSince1970: 10 + Double($0))) }
+        }
+        try store.importMessages(chat("recruiter", ["Thursday works for me.", "Thanks for sending it over.", "Sounds good, see you then."])
+                                 + chat("friend", ["lol ok", "omw rn", "ppl r late tho"])
+                                 + chat("sister", ["ok see you soon", "dinner at 7", "teh place on main"]), source: "test")
+        let (casual, professional) = Register.guess(store: store, knows: { $0 != "teh" })
+        XCTAssertEqual(casual?.id, "friend", "most errors")
+        XCTAssertEqual(professional?.id, "recruiter", "fewest errors")
+    }
+
     func testSpellingDoesntCount() {
         XCTAssertEqual(Register.score("Dont worry about it."), Register.score("Don't worry about it."))
         XCTAssertEqual(Register.score("Hi Dana, Thrusday works."), Register.score("Hi Dana, Thursday works."))
@@ -105,10 +130,7 @@ final class RegisterTests: XCTestCase {
         let (casual, professional) = Register.guess(store: store)
         XCTAssertEqual(professional?.name, "Dana Whitfield")
         let casualChat = try XCTUnwrap(casual)
-        let mostTexted = try store.conversations().filter { $0.id != professional?.id }
-            .max { a, b in try! store.messages(conversationID: a.id, limit: 50).filter(\.isFromMe).count
-                   < store.messages(conversationID: b.id, limit: 50).filter(\.isFromMe).count }
-        XCTAssertEqual(casualChat.id, mostTexted?.id, "casual is just the chat the user texts in most")
+        XCTAssertNotEqual(casualChat.id, professional?.id)
 
         let dana = Register.card(try store.messages(conversationID: XCTUnwrap(professional).id, limit: 50).filter(\.isFromMe).map(\.text))
         XCTAssertTrue(dana.contains("Capitalized") && dana.contains("says thanks") && dana.contains("no emoji"), "\(dana)")
