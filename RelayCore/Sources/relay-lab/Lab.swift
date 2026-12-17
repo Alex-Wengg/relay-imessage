@@ -11,6 +11,8 @@ struct Try: Identifiable {
 
     let id = UUID()
     var kind: Kind
+    /// The chat it was for: the one selected in the list.
+    var to: String?
     var request: String
     var result: AgentResult
     var prompt: String
@@ -95,12 +97,6 @@ final class Lab: ObservableObject {
     }
 
 
-    /// A chat clicked in the list. In Reply to a text, the request becomes a reply to it.
-    func pick(_ id: String) {
-        select(id)
-        if mode == .reply, let c = chats.first(where: { $0.id == id }) { replyRequest = "reply to \(c.name)" }
-    }
-
     func select(_ id: String?) {
         selected = id
         loadMessages()
@@ -118,35 +114,36 @@ final class Lab: ObservableObject {
 
     // MARK: Trying a request
 
-    /// The chat the reply would go to, when it already has a reply: the user's text is
-    /// its newest. One reply per text; Undo, or a new text from them, opens it again.
+    /// The chat selected in the list: every request goes to it.
+    var selectedChat: Conversation? { chats.first { $0.id == selected } }
+
+    /// The selected chat, when it already has a reply: the user's text is its newest. One
+    /// reply per text; Undo, or a new text from them, opens it again.
     var alreadyReplied: Conversation? {
-        let text = replyRequest.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let store, let recorder, let shortcut,
-              let c = Agent(store: store, model: recorder, sender: shortcut).target(for: text),
+        guard let store, let c = selectedChat,
               (try? store.messages(conversationID: c.id, limit: 1))?.last?.isFromMe == true else { return nil }
         return c
     }
 
     func runReply() async {
         guard alreadyReplied == nil else { return }
-        await run(replyRequest, kind: .reply)
+        await run(replyRequest, kind: .reply, to: selected)
     }
 
     func runStart() async {
-        await run(request, kind: .start)
+        await run(request, kind: .start, to: selected)
         request = ""
     }
 
-    private func run(_ request: String, kind: Try.Kind) async {
+    private func run(_ request: String, kind: Try.Kind, to: String?) async {
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let store, let recorder, let shortcut, busy == nil else { return }
         busy = "Running \"\(text)\"…"
         defer { busy = nil }
         recorder.clear()
         let before = outboxIDs()
-        let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text)
-        tries.insert(Try(kind: kind, request: text, result: result, prompt: Self.render(recorder.calls),
+        let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text, to: chats.first { $0.id == to })
+        tries.insert(Try(kind: kind, to: to, request: text, result: result, prompt: Self.render(recorder.calls),
                          draftOpen: result.draft != nil && result.outcome == .draft, sentIDs: sentSince(before)), at: 0)
         reload()
         if let id = result.conversation?.id ?? result.draft?.conversationID { select(id) }
@@ -181,7 +178,7 @@ final class Lab: ObservableObject {
     /// Undo, then the same request again: another sample of what the model writes.
     func again(_ t: Try) async {
         undo(t)
-        await run(t.request, kind: t.kind)
+        await run(t.request, kind: t.kind, to: t.to)
     }
 
     /// Undo every try, newest first.

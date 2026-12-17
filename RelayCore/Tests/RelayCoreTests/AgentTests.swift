@@ -289,6 +289,15 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(prompt.contains("This is a reply to their newest text: [") && prompt.contains("John Park: you coming?"), prompt)
     }
 
+    func testAChatTheUserHasOpenIsUsedAsIs() async throws {
+        let store = try makeStore()
+        let john = try XCTUnwrap(store.conversation(id: "john"))
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "running late")])])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "I'm running late", to: john)
+        XCTAssertEqual(result.conversation?.id, "john", "no name in the request: the open chat")
+        XCTAssertTrue(model.calls[0][1].content!.contains(#"conversation_id "john""#))
+    }
+
     func testANewTextSaysSo() async throws {
         let store = try makeStore()
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "running late")])])

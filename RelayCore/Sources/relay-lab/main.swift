@@ -7,7 +7,7 @@ import SwiftUI
 //   swift run relay-lab
 //
 // The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
-// `--snapshot out.png [--important] [--try "request"]... [--again] [--reply "reply to that"] [--pick "Chat name"]`
+// `--snapshot out.png [--important] [--pick "Chat name"] [--reply "reply"] [--try "what to say"]... [--again]`
 // renders the window to a PNG without showing it.
 
 struct RelayLabApp: App {
@@ -35,23 +35,18 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
     let lab = Lab()
     await lab.reset()
     if important { lab.sort = .important }
-    // Each --try runs in order, as a new text.
+    // --pick "Chat name" selects it; then --reply runs a reply and each --try a new text, to it.
+    if let name = value(after: "--pick"), let c = lab.chats.first(where: { $0.name == name }) { lab.select(c.id) }
+    if let reply = value(after: "--reply") {
+        lab.mode = .reply
+        lab.replyRequest = reply
+        await lab.runReply()
+    }
     for (i, arg) in args.enumerated() where arg == "--try" && i + 1 < args.count {
         lab.mode = .start
         lab.request = args[i + 1]
         await lab.runStart()
         if again, let t = lab.tries.first { await lab.again(t) }
-    }
-    // --pick "Chat name": click it in the list, then run the reply that sets.
-    if let name = value(after: "--pick"), let c = lab.chats.first(where: { $0.name == name }) {
-        lab.mode = .reply
-        lab.pick(c.id)
-        await lab.runReply()
-    }
-    if let reply = value(after: "--reply") {
-        lab.mode = .reply
-        lab.replyRequest = reply
-        await lab.runReply()
     }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
     if args.contains("--usage"), let r = lab.tries.first?.result {

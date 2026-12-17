@@ -128,12 +128,6 @@ public final class Agent {
         var guessed = false
     }
 
-    /// The chat a request would go to, when that's clear before any model call.
-    public func target(for request: String) -> Conversation? {
-        let r = route(request).resolution
-        return r.confident ? r.top?.conversation : nil
-    }
-
     func route(_ request: String) -> Routing {
         let conversations = (try? store.conversations(limit: 1000)) ?? []
         let aliases = (try? store.aliases()) ?? [:]
@@ -169,12 +163,18 @@ public final class Agent {
         return Routing(resolution: resolution, latest: latest, picked: picked, guessed: guessed)
     }
 
-    public func run(request: String) async -> AgentResult {
+    /// `chat`, when given, is the chat the request is for (one the user has open), and
+    /// no chat is looked up from the words.
+    public func run(request: String, to chat: Conversation? = nil) async -> AgentResult {
         let start = Date()
         var result = AgentResult(outcome: .failed, text: "")
 
         // 1. Resolve the conversation on the device.
-        let routing = route(request)
+        let routing = chat.map { c in
+            Routing(resolution: Resolver.Resolution(candidates: [Resolver.Candidate(conversation: c, score: Resolver.confidentScore,
+                                                                                    reasons: ["the chat the user has open"])],
+                                                    confident: true))
+        } ?? route(request)
         let resolution = routing.resolution, latest = routing.latest, picked = routing.picked, guessed = routing.guessed
         result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
         result.resolvedConfidently = resolution.confident && !guessed

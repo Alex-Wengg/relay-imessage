@@ -73,7 +73,7 @@ struct ChatList: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(lab.listed) { c in
-                    Button { lab.pick(c.id) } label: { row(c) }
+                    Button { lab.select(c.id) } label: { row(c) }
                         .buttonStyle(.plain)
                         .background(lab.selected == c.id ? Color.accentColor.opacity(0.15) : .clear)
                     Divider()
@@ -169,7 +169,7 @@ struct TryPane: View {
         VStack(alignment: .leading, spacing: 0) {
             if lab.mode == .reply {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Reply to a text", note: "answers a text already in the chats")
+                SectionTitle(title: "Reply to a text", note: "to \(lab.selectedChat?.name ?? "the chat you pick")")
                 HStack {
                     TextField(Lab.replyDefault, text: $lab.replyRequest)
                         .textFieldStyle(.roundedBorder)
@@ -186,9 +186,9 @@ struct TryPane: View {
             .padding(10)
             } else {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Start a text", note: "nothing to answer")
+                SectionTitle(title: "Start a text", note: "to \(lab.selectedChat?.name ?? "the chat you pick")")
                 HStack {
-                    TextField("tell mom I'm running late", text: $lab.request)
+                    TextField("what to say, e.g. I'm running late", text: $lab.request)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await lab.runStart() } }
                     Button("Run") { Task { await lab.runStart() } }
@@ -207,7 +207,7 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Reply to a text answers the newest text in a chat (10 people text you brings in new ones). Start a text: a text with nothing to answer. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Pick a chat on the left: Relay writes to it. Reply to a text answers its newest text (10 people text you brings in new ones); Start a text sends what you type. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }
