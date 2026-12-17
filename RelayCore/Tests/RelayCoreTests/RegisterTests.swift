@@ -27,6 +27,13 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(Register.wordErrors("Hi Dana, I met Okafor at 4pm. Don't worry.", knows: { $0 != "okafor" }).errors, 0,
                        "names, numbers and apostrophes aren't errors")
         XCTAssertEqual(Register.wordErrors("Thanks, see you then.", knows: knows).words, 4)
+        let unknownNames: (String) -> Bool = { !["linkedin", "alex", "gmail", "Plaud", "github"].contains($0) }
+        XCTAssertEqual(Register.wordErrors("Here's the posting: https://www.linkedin.com/jobs/view/4012345", knows: unknownNames).errors, 0)
+        let email = Register.wordErrors("My email is alex.w@gmail.com.", knows: unknownNames)
+        XCTAssertEqual([email.errors, email.words], [0, 3])
+        XCTAssertEqual(Register.wordErrors("It's on linkedin.com/jobs now.", knows: unknownNames).errors, 0)
+        XCTAssertEqual(Register.wordErrors("Plaud sent the offer.", knows: unknownNames).errors, 0, "a company opening the text")
+        XCTAssertEqual(Register.wordErrors("check my github", knows: unknownNames).errors, 1, "a lowercase name still counts")
     }
 
     func testPicksSortChatsByWordErrorRate() throws {

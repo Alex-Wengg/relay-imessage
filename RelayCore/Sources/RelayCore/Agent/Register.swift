@@ -130,22 +130,34 @@ public enum Register: String, Sendable, CaseIterable {
     }
 
     /// A text's word errors, for the picks: shorthand on the list ("u", "lol", "ppl"),
-    /// or a word the phone's dictionary doesn't know ("teh", "ggwp"). Names (capitalized
-    /// after the first word), numbers and words with an apostrophe are never errors.
-    /// `knows` is the iPhone's dictionary, in the app.
+    /// or a word the phone's dictionary doesn't know ("teh", "ggwp"). Never errors:
+    /// capitalized words (people and companies: "Okafor", "Plaud"), numbers, words with
+    /// an apostrophe, links and email addresses. `knows` is the iPhone's dictionary, in the app.
     public static func wordErrors(_ text: String, knows: (String) -> Bool) -> (errors: Int, words: Int) {
         let words = text.replacingOccurrences(of: "\u{2019}", with: "'")
-            .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") })
+            .split(whereSeparator: \.isWhitespace)
+            .filter { !isLinkOrEmail($0) }
+            .flatMap { $0.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }) }
             .filter { $0.contains(where: \.isLetter) }
         var errors = 0
-        for (i, w) in words.enumerated() {
+        for w in words {
             let lower = w.lowercased()
             if slang.contains(lower) || lower.hasPrefix("haha") { errors += 1; continue }
             if w.contains(where: \.isNumber) || w.contains("'") { continue }
-            if i > 0, w.first?.isUppercase == true { continue }
+            if w.first?.isUppercase == true { continue }
             if !knows(String(w)) { errors += 1 }  // as written: "Thursday" is a word, "thursday" isn't
         }
         return (errors, words.count)
+    }
+
+    /// "https://…", "www.…", "linkedin.com/jobs", "alex@gmail.com".
+    static func isLinkOrEmail(_ piece: Substring) -> Bool {
+        let p = piece.lowercased()
+        if p.contains("@") || p.contains("://") || p.hasPrefix("www.") { return true }
+        // A dot between letters, as in a domain; not "end.Next" at a sentence break.
+        let core = p.trimmingCharacters(in: .punctuationCharacters)
+        return core.split(separator: ".").count >= 2 && [".com", ".org", ".net", ".io", ".ai", ".co", ".ca", ".dev", ".app"]
+            .contains { core.contains($0) }
     }
 
     /// Relay's starting picks, which the user can change. Each chat's word error rate
