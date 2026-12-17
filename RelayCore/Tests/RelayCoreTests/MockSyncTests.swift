@@ -34,7 +34,7 @@ final class MockSyncTests: XCTestCase {
             ["text": text, "from": from, "chatId": "", "chatName": chat, "minutes_ago": minutes, "members": members]
         }
         // One mock chat left out, to make room for the extras in the 15.
-        let mock = file.firstImport.filter { ($0["chatName"] as? String) != "饺子🥟" }
+        let mock = file.firstImport.filter { ($0["chatName"] as? String) != "Fam 🥟" }
         let withMembers = Set(mock.filter { ($0["members"] as? [Any])?.isEmpty == false }.compactMap { $0["chatName"] as? String })
         // The 15: the mock chats, the nameless group and your own number.
         precondition(withMembers.count == ShortcutBridge.firstChats - 2)

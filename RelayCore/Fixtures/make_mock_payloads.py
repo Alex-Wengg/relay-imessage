@@ -79,8 +79,8 @@ chats += [
     # it should be the professional one.
     {"name": "Morgan Ellis", "members": [person("Morgan Ellis", "+15550100101")], "messages": [
         {"from": "Morgan Ellis", "text": "Hi Alex, I'm Morgan with Northline Talent. I'm hiring a Senior Platform Engineer for a Series B fintech, remote across Canada, $170-210K CAD + equity. Would you be open to a quick call this week?", "minutes_ago": 75}]},
-    # A family group named in Chinese, with Mom in it: "tell mom…" has her own chat too.
-    {"name": "饺子🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
+    # A family group, with Mom in it: "tell mom…" has her own chat too.
+    {"name": "Fam 🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
      "messages": [
         {"from": "Dad", "text": "anyone home tonight? mom isnt feeling great", "minutes_ago": 340},
         {"from": me, "text": "ill be back around 8", "minutes_ago": 335},
