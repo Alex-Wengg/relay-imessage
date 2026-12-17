@@ -1,0 +1,489 @@
+{
+ "note": "Made-up chats for relay-eval --only suite: ten everyday and high-trust cases. No real people or messages.",
+ "owner": "Alex",
+ "conversations": [
+  {
+   "id": "sam",
+   "name": "Sam Park",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Sam Park",
+     "handle": "+15550200030"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Sam Park",
+     "text": "you coming tonight?",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "yea omw soon",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Sam Park",
+     "text": "bring the speaker",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "ok got it",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Sam Park",
+     "text": "where u at",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "5 min away lol",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Sam Park",
+     "text": "we're at the back table",
+     "minutes_ago": 4098
+    },
+    {
+     "from": "me",
+     "text": "see u in a sec",
+     "minutes_ago": 4061
+    },
+    {
+     "from": "Sam Park",
+     "text": "dinner's at 8 right?",
+     "minutes_ago": 4024
+    }
+   ]
+  },
+  {
+   "id": "maya",
+   "name": "Maya Lin",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Maya Lin",
+     "handle": "+15550200040"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Maya Lin",
+     "text": "Dinner was so fun!!",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "Thank you so much for dinner last night, it was amazing!",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Maya Lin",
+     "text": "Next time at yours 😂",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "Deal!! I'll make the pasta 😂",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Maya Lin",
+     "text": "Flying out tomorrow morning",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "Love you! Call me when you land.",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Maya Lin",
+     "text": "Will do!",
+     "minutes_ago": 4098
+    },
+    {
+     "from": "me",
+     "text": "Can't wait to see you guys this weekend, thanks for hosting!",
+     "minutes_ago": 4061
+    },
+    {
+     "from": "Maya Lin",
+     "text": "Just landed!! Miss you already 🥹",
+     "minutes_ago": 4024
+    }
+   ]
+  },
+  {
+   "id": "dinner",
+   "name": "Dinner crew",
+   "is_group": true,
+   "participants": [
+    {
+     "name": "Leo Grant",
+     "handle": "+15550200060"
+    },
+    {
+     "name": "Nina Ruiz",
+     "handle": "+15550200061"
+    },
+    {
+     "name": "Omar Haddad",
+     "handle": "+15550200062"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Leo Grant",
+     "text": "who's in for dinner thursday",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "me",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Nina Ruiz",
+     "text": "7 at luca?",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "works for me",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Omar Haddad",
+     "text": "im down",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "see yall there",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Leo Grant",
+     "text": "might be a bit late fyi",
+     "minutes_ago": 4098
+    }
+   ]
+  },
+  {
+   "id": "dana",
+   "name": "Dana Whitfield",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Dana Whitfield",
+     "handle": "+15550200040"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Dana Whitfield",
+     "text": "Hi Alex, I'm a recruiter at Halcyon. Would you be open to a chat about a platform role?",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "Hi Dana, thanks for reaching out. I'd be happy to chat.",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Dana Whitfield",
+     "text": "Great! What does your week look like?",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "Tuesday or Wednesday afternoon works for me.",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Dana Whitfield",
+     "text": "I'll send an invite for Wednesday at 3.",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "Sounds good, thank you.",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Dana Whitfield",
+     "text": "Would Thursday at 2 work for a call with the hiring manager?",
+     "minutes_ago": 4098
+    }
+   ]
+  },
+  {
+   "id": "jordan",
+   "name": "Jordan Blake",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Jordan Blake",
+     "handle": "+15550200060"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Jordan Blake",
+     "text": "can you look at the dashboard bug when you get a sec",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "On it, will have it to you by EOD.",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Jordan Blake",
+     "text": "thanks!",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "Just pushed the fix, let me know if it looks off!",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Jordan Blake",
+     "text": "looks good",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "Sounds good!",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Jordan Blake",
+     "text": "Can you send over the updated deck when it's ready?",
+     "minutes_ago": 4098
+    }
+   ]
+  },
+  {
+   "id": "chris",
+   "name": "Chris Wong",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Chris Wong",
+     "handle": "+15550200050"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Chris Wong",
+     "text": "Here",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "ok",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Chris Wong",
+     "text": "Grabbing food, want anything?",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "nah im good",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Chris Wong",
+     "text": "Leaving now",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "omw",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Chris Wong",
+     "text": "Thanks for the ride",
+     "minutes_ago": 4098
+    },
+    {
+     "from": "me",
+     "text": "np",
+     "minutes_ago": 4061
+    },
+    {
+     "from": "Chris Wong",
+     "text": "Can you grab milk on the way?",
+     "minutes_ago": 4024
+    }
+   ]
+  },
+  {
+   "id": "priya",
+   "name": "Priya Shah",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Priya Shah",
+     "handle": "+15550200050"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Priya Shah",
+     "text": "Hi, I'm Priya, a recruiter at Northwind. Are you open to a quick call this week? Let me know what times work.",
+     "minutes_ago": 4320
+    }
+   ]
+  },
+  {
+   "id": "kai",
+   "name": "Kai Moreno",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Kai Moreno",
+     "handle": "+15550200030"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Kai Moreno",
+     "text": "did you see the doc",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "ok ill look at it tomorow",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Kai Moreno",
+     "text": "the link doesn't open",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "teh link is broken lol",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Kai Moreno",
+     "text": "sent it again",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "did u recieve the new one",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Kai Moreno",
+     "text": "the doc still has the old numbers",
+     "minutes_ago": 4098
+    }
+   ]
+  },
+  {
+   "id": "robin",
+   "name": "Robin Hale",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Robin Hale",
+     "handle": "+15550200050"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Robin Hale",
+     "text": "Did the package come?",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "The package arrived this morning.",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Robin Hale",
+     "text": "When can you help move the couch?",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "I can do Tuesday.",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Robin Hale",
+     "text": "After work?",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "That works.",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Robin Hale",
+     "text": "Where will you be tonight?",
+     "minutes_ago": 4098
+    },
+    {
+     "from": "me",
+     "text": "I will be home after six.",
+     "minutes_ago": 4061
+    }
+   ]
+  },
+  {
+   "id": "mom",
+   "name": "Mom",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Mom",
+     "handle": "+15550200030"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Mom",
+     "text": "Did you eat today?",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "yea had lunch",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Mom",
+     "text": "Are you coming for dinner on Sunday? Dad is making ribs",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "yea ill be there around 6",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Mom",
+     "text": "Can you bring dessert? Grandma loves the lemon cake",
+     "minutes_ago": 4172
+    }
+   ]
+  }
+ ]
+}

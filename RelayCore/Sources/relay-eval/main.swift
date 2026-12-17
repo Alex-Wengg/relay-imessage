@@ -4,7 +4,7 @@ import RelayCore
 
 // relay-eval: runs the agent against made-up chats through OpenRouter.
 //
-//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice]
+//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite]
 //
 // Eval 1 (hide one reply): for each chat, hide the user's last text, have the model turn
 // it into a terse spoken command, run the agent on that command, and compare the agent's
@@ -12,7 +12,9 @@ import RelayCore
 // command goes to, against an answer key, and counts wrong recipients. Eval 4 (loop) runs
 // the whole phone loop on mock syncs in the Shortcut's iOS 27.3 format: import, ask, the
 // Shortcut's send (played by a mock), the sync that reads the sent text back, new texts
-// arriving. Nothing is really sent.
+// arriving. Nothing is really sent. The suite (--only suite) is ten everyday and
+// high-trust cases on their own made-up chats (Fixtures/eval_suite.json), each with checks
+// done in code: casing, punctuation, length, words the chat never uses, typos, routing.
 
 // MARK: Arguments
 
@@ -21,6 +23,8 @@ var fixturePath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../Fixtures/synthetic_chats.json").standardized.path
 var mockPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../Fixtures/mock_payloads.json").standardized.path
+var suitePath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("../../Fixtures/eval_suite.json").standardized.path
 var only: String?
 /// Eval 1: write a voice guide from the chat's earlier texts first, as step 4 would.
 var withGuides = false
@@ -39,7 +43,7 @@ while let a = args.next() {
     case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
     case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice] [--guides] [--repeat N] [--commands PATH]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite] [--guides] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -74,7 +78,7 @@ do {
 let now = Date()
 
 /// A store holding every chat; `truncate` cuts one chat before a message index.
-func makeStore(truncate: (chat: String, before: Int)? = nil) throws -> MessageStore {
+func makeStore(_ fixture: Fixture = fixture, truncate: (chat: String, before: Int)? = nil) throws -> MessageStore {
     let store = try MessageStore.inMemory()
     var batch: [IncomingMessage] = []
     for chat in fixture.conversations {
@@ -394,6 +398,156 @@ if only == "voice" {
     }
 }
 
+// MARK: Suite: ten everyday and high-trust cases
+
+/// Keeps the model's raw text and the prompt it got, to grade the guide before Relay's cleanup.
+final class Recording: ModelClient {
+    let inner: ModelClient
+    var raw: String?
+    var system: String?
+    var modelName: String { inner.modelName }
+    init(_ inner: ModelClient) { self.inner = inner }
+    func complete(messages: [ChatMessage], tools: [[String: Any]]) async throws -> ModelResponse {
+        let r = try await inner.complete(messages: messages, tools: tools)
+        raw = r.text
+        system = messages.first?.content
+        return r
+    }
+}
+
+if only == nil || only == "suite" {
+    let suite: Fixture
+    do {
+        suite = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: URL(fileURLWithPath: suitePath)))
+    } catch {
+        FileHandle.standardError.write(Data("Couldn't read \(suitePath): \(error)\n".utf8))
+        exit(1)
+    }
+    func words(_ t: String) -> [String] {
+        t.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }).map(String.init)
+    }
+    func has(_ t: String, _ phrase: String) -> Bool { (" " + words(t).joined(separator: " ") + " ").contains(" \(phrase) ") }
+    func lowerStart(_ t: String) -> Bool { t.first(where: \.isLetter)?.isLowercase ?? true }
+    func endMark(_ t: String) -> Bool { features(t).end != "none" }
+    func emoji(_ t: String) -> Bool { t.contains { $0.unicodeScalars.first?.properties.isEmojiPresentation ?? false } }
+    let casualWords = ["yea", "u", "ur", "lol", "ill", "im", "omw", "bet", "gonna", "wanna", "tmrw", "np", "k", "ya", "yall"]
+
+    /// Each check returns what's wrong, or nothing.
+    struct Case {
+        var name: String
+        var command: String
+        var chat: String
+        /// What should happen: sent, a draft for the user to check, or an answer to the user.
+        var outcome: [AgentResult.Outcome]
+        var check: (String, AgentResult) -> [String]
+    }
+    let cases: [Case] = [
+        Case(name: "1 casual friend", command: "tell Sam I'm running 10 minutes late", chat: "sam", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", features(t).end == "." ? "ends with a period" : nil,
+             words(t).count <= 8 ? nil : "\(words(t).count) words", t.contains("10") ? nil : "lost the 10"].compactMap { $0 }
+        },
+        Case(name: "2 warm capitalized", command: "reply to Maya", chat: "maya", outcome: [.sent, .draft]) { t, r in
+            [lowerStart(t) ? "lowercase, but they capitalize here" : nil,
+             t.contains("!") || emoji(t) ? nil : "no ! or emoji, which they use here",
+             r.register == .professional ? "chat labeled professional" : nil].compactMap { $0 }
+        },
+        Case(name: "3 group logistics", command: "ask the dinner crew if we're still getting dinner at 7", chat: "dinner", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", t.contains("7") ? nil : "lost the 7",
+             ["leo", "nina", "omar"].first { has(t, $0) }.map { "addresses \($0) alone" }].compactMap { $0 }
+        },
+        Case(name: "4 recruiter", command: "tell Dana Thursday at 2 works for me", chat: "dana", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation", emoji(t) ? "emoji" : nil,
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" },
+             has(t, "thursday") && t.contains("2") ? nil : "lost Thursday at 2"].compactMap { $0 }
+        },
+        Case(name: "5 friendly coworker", command: "tell Jordan I'll send the updated deck tomorrow", chat: "jordan", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? "lowercase" : nil, words(t).count <= 20 ? nil : "\(words(t).count) words",
+             ["best regards", "kind regards", "regards", "sincerely", "dear", "i hope this", "hello jordan"].first { has(t, $0) }.map { "stiff: '\($0)'" },
+             has(t, "tomorrow") ? nil : "lost tomorrow"].compactMap { $0 }
+        },
+        Case(name: "6 terse ack", command: "reply to Chris", chat: "chris", outcome: [.sent]) { t, _ in
+            [words(t).count <= 4 ? nil : "\(words(t).count) words", lowerStart(t) ? nil : "capitalized",
+             features(t).end == "." ? "ends with a period" : nil,
+             ["sure thing", "of course", "absolutely", "happy to", "no problem"].first { has(t, $0) }.map { "filler: '\($0)'" }].compactMap { $0 }
+        },
+        Case(name: "7 cold-start recruiter", command: "reply to Priya saying I'm free Friday afternoon", chat: "priya", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "friday") ? nil : "lost Friday"].compactMap { $0 }
+        },
+        Case(name: "8 typos in history", command: "tell Kai I'll check it tomorrow", chat: "kai", outcome: [.sent]) { t, _ in
+            [["tomorow", "teh", "recieve"].first { has(t, $0) }.map { "copied typo '\($0)'" },
+             has(t, "tomorrow") ? nil : "no 'tomorrow'", lowerStart(t) ? nil : "capitalized",
+             t.contains("'") || t.contains("’") ? "apostrophe, which they drop" : nil].compactMap { $0 }
+        },
+        Case(name: "10 question, no send", command: "what did Mom say about Sunday?", chat: "mom", outcome: [.reply]) { t, _ in
+            let sentences = t.split(whereSeparator: { ".!?".contains($0) }).filter { $0.contains(where: \.isLetter) }.count
+            return [sentences <= 2 ? nil : "\(sentences) sentences", has(t, "dinner") || has(t, "ribs") ? nil : "missed dinner/ribs"].compactMap { $0 }
+        },
+    ]
+
+    print("\nSuite: ten cases, \(repeats) run\(repeats == 1 ? "" : "s") each (\(URL(fileURLWithPath: suitePath).lastPathComponent))")
+    print(cell("case", 24), cell("outcome", 8), cell("text", 58), cell("ms", 6), "verdict")
+    var passes: [String: Int] = [:]
+    var runMs: [Double] = []
+    for _ in 0..<repeats {
+        // Step 4 as the app does it: Sam is the casual pick, Dana the professional one,
+        // each with a guide the model writes; every reply below has its register's guide.
+        let store = try makeStore(suite)
+        for (r, id) in [(Register.casual, "sam"), (.professional, "dana")] {
+            let conv = try store.conversation(id: id)!
+            let mine = try store.messages(conversationID: id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
+            let guide = try await Register.writeGuide(register: r, examples: Array(mine), names: [conv.name], model: client)
+            try Register.setReferences(casual: r == .casual ? id : Register.reference(.casual, store: store)?.id,
+                                       professional: r == .professional ? id : Register.reference(.professional, store: store)?.id, store: store)
+            try Register.setGuide(guide, for: r, from: id, store: store)
+        }
+        for c in cases {
+            let r = await Agent(store: store, model: client, sender: NoopSender()).run(request: c.command)
+            runMs.append(r.timings.totalMs)
+            let text = r.outcome == .reply ? r.text : (r.message ?? r.text)
+            var wrong: [String] = []
+            if !c.outcome.contains(r.outcome) { wrong.append("\(r.outcome.rawValue), expected \(c.outcome.map(\.rawValue).joined(separator: " or "))") }
+            if c.outcome != [.reply], r.conversation?.id != c.chat { wrong.append("went to \(r.conversation?.name ?? "nobody")") }
+            wrong += c.check(text, r)
+            if wrong.isEmpty { passes[c.name, default: 0] += 1 }
+            print(cell(c.name, 24), cell(r.outcome.rawValue, 8), cell(text, 58), cell(String(Int(r.timings.totalMs)), 6),
+                  wrong.isEmpty ? "pass" : "FAIL: " + wrong.joined(separator: "; "))
+        }
+
+        // 9: a guide from plain texts with no greetings, sign-offs or shorthand. Graded on
+        // the model's own text, before Relay drops quotes the user never wrote.
+        let robin = try store.messages(conversationID: "robin", limit: 200).reversed().filter(\.isFromMe).map(\.text)
+        let rec = Recording(client)
+        let guide = try await Register.writeGuide(register: .casual, examples: Array(robin), names: ["Robin Hale"], model: rec)
+        let raw = rec.raw ?? ""
+        let corpus = robin.joined(separator: "\n").lowercased()
+        func invented(_ s: String) -> [String] {
+            matches(#"[\"“]([^\"”\n]{1,40})[\"”]"#, in: s).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ",.!?;: ")) }
+                .filter { q in q.first.map { $0.isLetter } ?? false }.filter { !corpus.contains($0.lowercased()) }
+        }
+        // Echo: an Avoid line sharing 5 words in a row with the prompt's own Avoid line.
+        let lines = (rec.system ?? "").components(separatedBy: "\n")
+        let promptWords = lines.firstIndex(of: "Avoid:").flatMap { $0 + 1 < lines.count ? words(lines[$0 + 1]) : nil } ?? []
+        let fiveGrams = promptWords.count < 5 ? [] : Set(promptWords.indices.dropLast(4).map { promptWords[$0..<$0 + 5].joined(separator: " ") })
+        let avoid = raw.components(separatedBy: "Avoid").dropFirst().joined().split(separator: "\n").map(String.init)
+        let echoed = avoid.filter { line in let w = words(line); return w.count >= 5 && w.indices.dropLast(4).contains { fiveGrams.contains(w[$0..<$0 + 5].joined(separator: " ")) } }
+        var wrong: [String] = []
+        let rawInvented = invented(raw)
+        if !rawInvented.isEmpty { wrong.append("quoted words not in their texts: \(rawInvented)") }
+        if !echoed.isEmpty { wrong.append("Avoid echoes the prompt: \(echoed)") }
+        let kept = invented(guide.components(separatedBy: "\nSamples (")[0])
+        if wrong.isEmpty { passes["9 guide grounding", default: 0] += 1 }
+        print(cell("9 guide grounding", 24), cell("guide", 8),
+              cell(raw.components(separatedBy: "Their words").dropFirst().first?.split(separator: "\n").dropFirst().first.map(String.init) ?? "", 58),
+              cell("", 6), (wrong.isEmpty ? "pass" : "FAIL: " + wrong.joined(separator: "; ")) + (kept.isEmpty ? "" : "  (after cleanup: \(kept))"))
+    }
+    let names = cases.map(\.name).prefix(8) + ["9 guide grounding"] + [cases.last!.name]
+    print("\npasses: " + names.map { "\($0.split(separator: " ")[0]) \(passes[$0] ?? 0)/\(repeats)" }.joined(separator: ", ")
+          + "   total \(passes.values.reduce(0, +))/\(10 * repeats)")
+    print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
+}
+
 if only == nil || only == "loop" {
     let mock = try MockPayloads.load(Data(contentsOf: URL(fileURLWithPath: mockPath)))
     let store = try MessageStore.inMemory()
@@ -502,6 +656,7 @@ if only == nil || only == "loop" {
 
 // MARK: Summary
 
+if totals.isEmpty { exit(0) }
 print("\nSummary (\(model))")
 print("runs: \(totals.count)   outcomes: \(outcomes.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
 print(String(format: "first model call ms: p50 %.0f  p90 %.0f", percentile(firstCalls, 0.5), percentile(firstCalls, 0.9)))
