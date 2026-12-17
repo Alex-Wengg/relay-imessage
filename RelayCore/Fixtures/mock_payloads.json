@@ -774,14 +774,14 @@
    "at_minutes": 5,
    "messages": [
     {
-     "text": "hey! got your number from dan, this is priya",
+     "text": "hey! got your number from dan, this is nora",
      "minutes_ago": 1,
-     "from": "Priya Shah",
+     "from": "Nora Kim",
      "chatId": "",
-     "chatName": "Priya Shah",
+     "chatName": "Nora Kim",
      "members": [
       {
-       "name": "Priya Shah",
+       "name": "Nora Kim",
        "phones": "+15550100201",
        "emails": ""
       }
@@ -840,7 +840,7 @@
    "at_minutes": 6,
    "messages": [
     {
-     "text": "still on for climbing?",
+     "text": "still on for coffee thursday?",
      "minutes_ago": 0.5,
      "from": "Samuel Lee",
      "chatId": "",

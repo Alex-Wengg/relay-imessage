@@ -127,13 +127,13 @@ later = [
          {"name": "Mom", "members": [person("Mom", "+15550100002")], "messages": [
              {"from": "Mom", "text": "are you coming sunday", "minutes_ago": 3},
              {"from": "Mom", "text": "dad is making ribs", "minutes_ago": 2}]},
-         {"name": "Priya Shah", "members": [person("Priya Shah", "+15550100201")], "messages": [
-             {"from": "Priya Shah", "text": "hey! got your number from dan, this is priya", "minutes_ago": 1}]},
+         {"name": "Nora Kim", "members": [person("Nora Kim", "+15550100201")], "messages": [
+             {"from": "Nora Kim", "text": "hey! got your number from dan, this is nora", "minutes_ago": 1}]},
      ]), 30)},
     {"label": "A contact is renamed in Contacts (Sam Lee to Samuel Lee): it shows up as a new chat", "at_minutes": 6,
      "messages": payload(flat([
          {"name": "Samuel Lee", "members": [person("Samuel Lee", "+15550100003")], "messages": [
-             {"from": "Samuel Lee", "text": "still on for climbing?", "minutes_ago": 0.5}]}]), 30)},
+             {"from": "Samuel Lee", "text": "still on for coffee thursday?", "minutes_ago": 0.5}]}]), 30)},
 ]
 
 # "10 people text you": new texts arriving one by one, `delay_s` seconds after the start,

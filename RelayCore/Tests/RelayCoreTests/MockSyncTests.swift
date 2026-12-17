@@ -102,15 +102,15 @@ final class MockSyncTests: XCTestCase {
         try sync(firstImport, at: now)
         let before = try store.stats().messages
 
-        // Mom texts twice, Priya (new) texts once, and the overlap re-reads three.
+        // Mom texts twice, Nora (new) texts once, and the overlap re-reads three.
         let later = now.addingTimeInterval(file.laterSyncs[0].atMinutes * 60)
         let (result, _) = try sync(file.laterSyncs[0].messages, at: later)
         XCTAssertEqual(result.duplicates, 3)
         XCTAssertEqual(result.inserted, 3)
         XCTAssertEqual(try store.stats().messages, before + 3)
         XCTAssertEqual(try store.messages(conversationID: chat("Mom").id, limit: 1).first?.text, "dad is making ribs")
-        let priya = try chat("Priya Shah")
-        XCTAssertEqual(priya.participants.first?.handle, "+15550100201", "a new person comes with a number")
+        let nora = try chat("Nora Kim")
+        XCTAssertEqual(nora.participants.first?.handle, "+15550100201", "a new person comes with a number")
 
         // Renamed in Contacts: chats are keyed by display name, so this is a new chat.
         try sync(file.laterSyncs[1].messages, at: now.addingTimeInterval(file.laterSyncs[1].atMinutes * 60))
