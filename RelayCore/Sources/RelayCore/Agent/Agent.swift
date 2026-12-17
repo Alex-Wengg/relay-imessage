@@ -4,11 +4,17 @@ public struct AgentConfig: Sendable {
     /// What code adds to the request prompt beyond the chat itself, for comparing in evals:
     /// everything; all but the style line; or nothing (the request, the chat, its messages).
     public enum Extras: String, Sendable, CaseIterable { case full, nostyle, bare }
+    /// When the voice guides go in: on every request, or only when the chat has too few
+    /// of the user's texts to copy (the model reads the rest from the chat itself).
+    public enum Guides: String, Sendable, CaseIterable { case always, quiet }
 
     public var maxModelCalls = 4
     public var historyCount = 15
     public var exampleCount = 6
     public var extras = Extras.full
+    public var guides = Guides.always
+    /// Fewer of the user's texts than this in a chat and it counts as quiet.
+    public static let quietBelow = 3
     public init(maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6, extras: Extras = .full) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
@@ -165,7 +171,9 @@ public final class Agent {
 
         // 2. One fresh prompt with everything the model needs.
         // Both voice guides go in the system prompt; the model decides which fits the chat.
-        let voices = Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
+        let mineInChat = resolved.map { c in ((try? store.messages(conversationID: c.id, limit: 200)) ?? []).filter { $0.isFromMe && !$0.text.isEmpty }.count } ?? 0
+        let useGuides = config.guides == .always || mineInChat < AgentConfig.quietBelow
+        let voices = !useGuides ? [] : Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
         var messages: [ChatMessage] = [.system(Self.systemPrompt + voices.joined()),
                                        .user(prompt(request: request, resolution: resolution, question: question, latest: latest, picked: picked))]
 

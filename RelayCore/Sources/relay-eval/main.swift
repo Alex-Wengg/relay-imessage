@@ -41,9 +41,10 @@ while let a = args.next() {
     case "--only": only = args.next()
     case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
     case "--extras": EvalSettings.config.extras = AgentConfig.Extras(rawValue: args.next() ?? "") ?? .full
+    case "--guides": EvalSettings.config.guides = AgentConfig.Guides(rawValue: args.next() ?? "") ?? .always
     case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only core|loop|hide|recipients|suite] [--extras full|nostyle|bare] [--repeat N] [--commands PATH]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only core|loop|hide|recipients|suite] [--extras full|nostyle|bare] [--guides always|quiet] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -145,7 +146,7 @@ func cell(_ s: String, _ w: Int) -> String {
 }
 
 let client = OpenRouterClient(apiKey: apiKey, model: model)
-print("model: \(model)   fixture: \(fixturePath)   prompt extras: \(EvalSettings.config.extras.rawValue)\n")
+print("model: \(model)   fixture: \(fixturePath)   prompt extras: \(EvalSettings.config.extras.rawValue), guides: \(EvalSettings.config.guides.rawValue)\n")
 
 var totals: [Double] = []
 var firstCalls: [Double] = []
