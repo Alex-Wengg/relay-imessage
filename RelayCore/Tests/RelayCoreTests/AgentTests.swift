@@ -82,6 +82,10 @@ final class ResolverTests: XCTestCase {
         // "work" names the work group, but the text is for Tia, who has no chat here.
         let r = try resolver(makeStore()).resolve("tell tia the work thing is done")
         XCTAssertFalse(r.confident)
+        // The named one wins over a chat the message mentions.
+        let john = try resolver(makeStore()).resolve("tell john the work crew is coming")
+        XCTAssertEqual(john.top?.conversation.id, "john")
+        XCTAssertTrue(john.confident)
         XCTAssertTrue(try resolver(makeStore()).resolve("tell the work crew i'm on it").confident)
         XCTAssertTrue(try resolver(makeStore()).resolve("text my mother happy birthday").confident)
     }

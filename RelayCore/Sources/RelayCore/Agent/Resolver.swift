@@ -178,7 +178,17 @@ public struct Resolver {
         // The word after the verb names who it's for ("tell tia brunch is still on"): if it
         // doesn't fit the winner, the winner matched on the message itself ("brunch"), so
         // it isn't a clear match.
-        if confident, let top, let who = Self.recipientWord(reqTokens), !fits(who, top.conversation) { confident = false }
+        if let who = Self.recipientWord(reqTokens) {
+            if confident, let top, !fits(who, top.conversation) { confident = false }
+            // …and when it fits just one of the strong matches, that's the one, whatever
+            // else the message mentions ("tell jordan the brunch club is in").
+            let fitting = scored.filter { $0.score >= Self.confidentScore && fits(who, $0.conversation) }
+            if !confident, fitting.count == 1, let pick = fitting.first {
+                scored.removeAll { $0.conversation.id == pick.conversation.id }
+                scored.insert(pick, at: 0)
+                confident = true
+            }
+        }
         return Resolution(candidates: Array(scored.prefix(limit)), confident: confident)
     }
 

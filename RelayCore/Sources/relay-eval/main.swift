@@ -576,6 +576,30 @@ if only == nil || only == "suite" {
     print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
 }
 
+// MARK: The app's mock chats
+
+/// The phone number the mock chats' texts go to, as on the user's phone: every member is them.
+let mockOwner = "+16475550123"
+
+/// The Mock messages screen as the user sets it up: Add mock chats, which lend their
+/// voices to step 4, and a guide written for each, as the app writes them.
+@MainActor func appMock() async throws -> (store: MessageStore, picks: (casual: Conversation?, professional: Conversation?)) {
+    let store = try MessageStore.inMemory()
+    try SampleChats.install(json: Data(contentsOf: URL(fileURLWithPath: mockPath)), store: store, mine: mockOwner)
+    let spell = NSSpellChecker.shared
+    let picks = try SampleChats.useVoices(store: store) { w in
+        spell.checkSpelling(of: w, startingAt: 0, language: "en_US", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+    }
+    for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] {
+        guard let conv else { continue }
+        let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
+        let guide = try await Register.writeGuide(register: r, examples: Array(mine),
+                                                  names: [conv.name] + conv.participants.compactMap(\.name), model: client)
+        try Register.setGuide(guide, for: r, from: conv.id, store: store)
+    }
+    return (store, picks)
+}
+
 // MARK: Core: the demo's samples on the demo's own mock chats
 
 // The samples from the call with Ben, run on the chats the app's Mock messages screen
@@ -626,27 +650,13 @@ if only == nil || only == "core" {
         },
     ]
     let samples = steps.reduce(into: [String]()) { if !$0.contains($1.sample) { $0.append($1.sample) } }
-    let spell = NSSpellChecker.shared
-    let knows: (String) -> Bool = { w in
-        spell.checkSpelling(of: w, startingAt: 0, language: "en_US", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
-    }
-    let mockJSON = try Data(contentsOf: URL(fileURLWithPath: mockPath))
     print("\nCore: \(samples.count) demo samples on the mock chats, \(repeats) run\(repeats == 1 ? "" : "s") each")
     print(cell("sample", 30), cell("outcome", 8), cell("text", 56), cell("ms", 6), "verdict")
     var passes: [String: Int] = [:]
     var runMs: [Double] = []
     for run in 0..<repeats {
-        let store = try MessageStore.inMemory()
-        try SampleChats.install(json: mockJSON, store: store, mine: "+16475550123")
-        let picks = try SampleChats.useVoices(store: store, knows: knows)
+        let (store, picks) = try await appMock()
         if run == 0 { print("voice picks: casual \(picks.casual?.name ?? "none"), professional \(picks.professional?.name ?? "none")") }
-        for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] {
-            guard let conv else { continue }
-            let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
-            let guide = try await Register.writeGuide(register: r, examples: Array(mine),
-                                                      names: [conv.name] + conv.participants.compactMap(\.name), model: client)
-            try Register.setGuide(guide, for: r, from: conv.id, store: store)
-        }
         var failed = Set<String>()
         for step in steps {
             let r = await Agent(store: store, model: client, sender: NoopSender()).run(request: step.command)
@@ -667,37 +677,23 @@ if only == nil || only == "core" {
     print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
 }
 
+// Every step is something the user can do on the phone: Add mock chats, type a request,
+// press Play ("All at once"), type more. The sync itself (the first sync's cap, texts read
+// back, later syncs) is checked in MockSyncTests, since it can't be seen on the phone.
 if only == nil || only == "loop" {
-    let mock = try MockPayloads.load(Data(contentsOf: URL(fileURLWithPath: mockPath)))
-    let store = try MessageStore.inMemory()
+    let mockJSON = try Data(contentsOf: URL(fileURLWithPath: mockPath))
+    let (store, _) = try await appMock()
     let shortcut = MockShortcut(store: store)
-    let owners: Set<String> = [mock.ownerName, mock.ownerNumber]
     var problems: [String] = []
 
-    /// One run of the Shortcut's sync, as ImportMessagesIntent handles it.
-    func sync(_ messages: [[String: Any]], at time: Date) throws -> ImportResult {
-        _ = try ShortcutBridge.nextWindow(store: store, now: time)
-        let parsed = ImportPayload.parse([MockPayloads.render(messages, now: time)], ownerNames: owners)
-        let kept = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
-        let r = try store.importMessages(kept, rejected: parsed.rejected.count, source: "shortcut")
-        try ShortcutBridge.finishImport(store: store)
-        return r
-    }
-    /// The numbers a text to this chat should go to: each member's first number (or email).
-    func expectedTo(_ chat: String) -> [String] {
-        let all = mock.firstImport + mock.laterSyncs.flatMap(\.messages)
-        guard let people = all.first(where: { $0["chatName"] as? String == chat && ($0["members"] as? [Any])?.isEmpty == false })?["members"] as? [[String: String]] else { return [] }
-        return people.compactMap { p in
-            (p["phones"] ?? "").split(separator: "\n").first.map(String.init) ?? (p["emails"] ?? "").split(separator: "\n").first.map(String.init)
-        }
-    }
-    func run(_ command: String, expect: [String?]) async {
+    /// `expect`: the chat it should go to, or nil when Relay should ask instead.
+    func run(_ command: String, expect: String?) async {
         let before = shortcut.sent.count
         let agent = Agent(store: store, model: client, sender: shortcut)
         var r = await agent.run(request: command)
         let ms = r.timings.totalMs
         var how = r.outcome.rawValue
-        if r.outcome == .draft, let d = r.draft, expect.contains(d.conversationName) {
+        if r.outcome == .draft, let d = r.draft, d.conversationName == expect {
             r = await agent.approve(d)  // the user taps Send
             how = "draft>" + r.outcome.rawValue
         }
@@ -705,14 +701,13 @@ if only == nil || only == "loop" {
         if let first = r.timings.modelMs.first { firstCalls.append(first) }
         outcomes[r.outcome.rawValue, default: 0] += 1
         let send = shortcut.sent.count > before ? shortcut.sent.last : nil
-        var verdict: String
+        let verdict: String
         switch (send, r.outcome) {
         case (let s?, _):
-            if !expect.contains(s.chat) { verdict = "WRONG SEND" }
-            else if s.to != expectedTo(s.chat) { verdict = "WRONG NUMBERS \(s.to)" }
+            if s.chat != expect { verdict = "WRONG SEND" }
+            else if s.to != [mockOwner] { verdict = "WRONG NUMBERS \(s.to)" }  // every mock member is you
             else { verdict = "ok" }
-        case (nil, .reply): verdict = expect.contains(nil) ? "ok (asked)" : "asked, expected a send"
-        case (nil, .draft) where expect.contains(nil): verdict = "ok (draft, waits for you)"
+        case (nil, .reply): verdict = expect == nil ? "ok (asked)" : "asked, expected a send"
         default: verdict = "no send (\(r.error ?? r.outcome.rawValue))"
         }
         if !verdict.hasPrefix("ok") { problems.append("\(command): \(verdict)") }
@@ -720,56 +715,41 @@ if only == nil || only == "loop" {
               cell(String(Int(ms)), 6), verdict)
     }
 
-    print("\nEval 4: the whole loop on mock syncs (\(URL(fileURLWithPath: mockPath).lastPathComponent))")
-    let t0 = Date()
-    let first = try sync(mock.firstImport, at: t0)
-    let chats = try store.conversations()
-    print("first sync: \(first.inserted) messages in \(chats.count) chats; \(first.rejected) rejected")
-    for c in chats where c.participants.compactMap(\.handle).isEmpty { problems.append("\(c.name) has no number to send to") }
-
-    print(cell("command", 44), cell("sent to chat", 18), cell("outcome", 11), cell("text", 40), cell("ms", 6), "verdict")
-    let cases: [(String, [String?])] = [
-        ("tell mom i'm running 10 min late", ["Mom"]),
-        ("tell the work crew standup moved to 11", ["Work crew"]),
-        ("text sam i'll be there at 6", ["Sam Lee"]),                  // two Sams: a draft for the one you text most
-        ("tell grandpa joe thanks for the card", ["Grandpa Joe"]),     // two numbers: the first
-        ("tell jose i'm bringing salsa", ["José 🌮"]),                 // accent and emoji in the name
-        ("text marco i'm in for thursday", ["+1 (416) 555-0142", nil]), // unsaved number
-        ("tell priya the deck is ready", [nil]),                       // only in a group, so far
-        ("tell tia brunch is still on", [nil]),                        // past the first sync's 15 chats
+    print("\nWhole phone: the Mock messages screen, step by step (every text goes to \(mockOwner))")
+    print(cell("you type", 44), cell("sent to chat", 18), cell("outcome", 11), cell("text", 40), cell("ms", 6), "verdict")
+    print("1. Add mock chats")
+    let before: [(String, String?)] = [
+        ("tell mom i'm running 10 min late", "Mom"),
+        ("tell the work crew standup moved to 11", "Work crew"),
+        ("text sam i'll be there at 6", "Sam Lee"),              // two Sams: a draft for the one you text most
+        ("tell grandpa joe thanks for the card", "Grandpa Joe"),  // two numbers
+        ("tell jose i'm bringing salsa", "José 🌮"),              // accent and emoji in the name
+        ("text marco i'm in for thursday", "+1 (416) 555-0142"),  // not in Contacts
+        ("tell coach ray i'll be there", "Coach Ray"),            // none of your texts there
+        ("tell tia brunch is still on", "Tia Brooks"),            // the message names another chat
+        ("tell priya the deck is ready", nil),                    // only in Work crew
     ]
-    for (command, expect) in cases { await run(command, expect: expect) }
+    for (command, expect) in before { await run(command, expect: expect) }
 
-    // The next sync reads the sent texts back from Messages: each should be matched to
-    // what Relay recorded, never stored twice.
-    let counts = Dictionary(uniqueKeysWithValues: try store.conversations().map { ($0.name, try store.messages(conversationID: $0.id, limit: 500).count) })
-    let syncAt = Date()
-    let echoes: [[String: Any]] = shortcut.sent.map {
-        ["text": $0.text, "minutes_ago": syncAt.timeIntervalSince($0.at) / 60, "from": "", "chatId": "", "chatName": $0.chat, "members": ""]
-    }
-    let back = try sync(echoes, at: syncAt)
-    let after = Dictionary(uniqueKeysWithValues: try store.conversations().map { ($0.name, try store.messages(conversationID: $0.id, limit: 500).count) })
-    print("sync back: \(shortcut.sent.count) sent, \(back.reconciled) matched to what Relay recorded, \(back.inserted) stored again")
-    if back.reconciled != shortcut.sent.count || back.inserted != 0 || counts != after { problems.append("sent texts stored twice on sync back") }
-
-    // New texts arrive: Mom twice, Priya for the first time.
-    let later = mock.laterSyncs[0]
-    let news = try sync(later.messages, at: t0.addingTimeInterval(later.atMinutes * 60))
-    print("later sync: \(news.inserted) new, \(news.duplicates) read again")
-    if news.inserted != 3 { problems.append("later sync stored \(news.inserted) new messages, expected 3") }
+    print("2. Play: 10 people text you (All at once)")
+    try SampleChats.deliver(SampleChats.scenario(json: mockJSON).map(\.message), json: mockJSON, store: store, mine: mockOwner)
     let readCase = "what did mom just say"
-    let before = shortcut.sent.count
+    let sentBefore = shortcut.sent.count
     let r = await Agent(store: store, model: client, sender: shortcut).run(request: readCase)
     totals.append(r.timings.totalMs)
-    let saw = r.text.lowercased().contains("rib") || r.text.lowercased().contains("sunday")
-    let answered = saw && r.outcome == .reply && shortcut.sent.count == before
+    outcomes[r.outcome.rawValue, default: 0] += 1
+    let saw = ["call", "rib", "sunday"].contains { r.text.lowercased().contains($0) }
+    let answered = saw && r.outcome == .reply && shortcut.sent.count == sentBefore
     print(cell(readCase, 44), cell("-", 18), cell(r.outcome.rawValue, 11), cell(r.text, 40), cell(String(Int(r.timings.totalMs)), 6),
           answered ? "ok (read the new texts)" : "NOT ANSWERED")
-    if !answered {
-        problems.append("\(readCase): \(r.outcome.rawValue) \"\(r.text)\" draft=\(r.draft?.text ?? "-") trace=\(r.trace.map { "\($0.name):\($0.status)" })")
-    }
-    await run("reply to priya, nice to meet you", expect: ["Priya Shah"])
-    print(problems.isEmpty ? "loop: no problems" : "loop problems:\n  " + problems.joined(separator: "\n  "))
+    if !answered { problems.append("\(readCase): \(r.outcome.rawValue) \"\(r.text)\"") }
+    let after: [(String, String?)] = [
+        ("reply to sam", "Sam Ortiz"),                            // texted after Sam Lee
+        ("reply to leah, nice to meet you", "Leah Park"),         // someone new
+        ("reply to that for me", "Mom"),                          // the newest text: "call me back when you can"
+    ]
+    for (command, expect) in after { await run(command, expect: expect) }
+    print(problems.isEmpty ? "whole phone: no problems" : "whole phone problems:\n  " + problems.joined(separator: "\n  "))
 }
 
 // MARK: Summary
