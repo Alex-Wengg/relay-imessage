@@ -72,6 +72,11 @@ public struct ImportResult: Equatable, Sendable, CustomStringConvertible {
     public var reconciled = 0
     public var rejected = 0
     public var conversations = 0
+    /// Chats with a new text from someone else that was sent in the last few minutes: what
+    /// the user just got a notification for. The app plays its "ready" click for these.
+    public var justIn: [String] = []
+    /// How old a text can be and still count as just in.
+    public static let justInWindow: TimeInterval = 600
     public init() {}
     public var description: String {
         "received \(received), new \(inserted), duplicates \(duplicates), matched to sent \(reconciled), unreadable \(rejected)"

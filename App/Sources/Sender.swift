@@ -50,10 +50,33 @@ final class NotificationSender: MessageSender {
 }
 
 /// Shows Relay's own notifications while Relay is open: a notification that isn't
-/// delivered doesn't fire the Shortcut's automation.
+/// delivered doesn't fire the Shortcut's automation. Only the ready click has a sound.
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+        [.banner, .list, .sound]
+    }
+}
+
+/// The click after a new text: Messages has already notified (on the glasses), and this
+/// says Relay has the text too, so "reply to that" will find it. One notification at a
+/// time: each new one replaces the last. Its automation run finds nothing new, so it
+/// doesn't click again.
+enum ReadySignal {
+    static let id = "relay-ready"
+
+    /// `chats` newest last, as the sync reports them.
+    static func post(_ chats: [String]) async {
+        let center = UNUserNotificationCenter.current()
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        let names = Array(chats.reversed())
+        let content = UNMutableNotificationContent()
+        content.title = "Relay"
+        content.body = "Ready to reply to " + (names.count <= 2
+            ? names.joined(separator: " and ")
+            : names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) more")
+        content.sound = UNNotificationSound(named: UNNotificationSoundName("click.caf"))
+        content.threadIdentifier = id
+        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 }
 

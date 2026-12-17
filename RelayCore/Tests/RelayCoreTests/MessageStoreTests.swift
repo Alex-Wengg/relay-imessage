@@ -36,6 +36,24 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(msgs.last?.guid, "real-guid")
     }
 
+    func testASyncReportsTheChatsWithATextThatJustCameIn() throws {
+        let store = try MessageStore.inMemory()
+        func text(_ guid: String, _ chat: String, _ name: String, fromMe: Bool = false, ago: TimeInterval) -> IncomingMessage {
+            IncomingMessage(guid: guid, conversationID: chat, conversationName: name, senderName: fromMe ? nil : name,
+                            isFromMe: fromMe, text: "hi", date: Date().addingTimeInterval(-ago))
+        }
+        let first = try store.importMessages([
+            text("a", "jordan", "Jordan Reyes", ago: 30),
+            text("b", "sam", "Sam Lee", ago: 3600),              // an hour old: not just in
+            text("c", "mom", "Mom", fromMe: true, ago: 10),       // the user's own
+            text("d", "mom", "Mom", ago: 5),
+            text("e", "jordan", "Jordan Reyes", ago: 2),
+        ], source: "test")
+        XCTAssertEqual(first.justIn, ["Mom", "Jordan Reyes"], "newest last, each chat once")
+        let again = try store.importMessages([text("e", "jordan", "Jordan Reyes", ago: 2)], source: "test")
+        XCTAssertEqual(again.justIn, [], "a text already stored isn't new")
+    }
+
     func testASentTextCanBeTakenBack() throws {
         let store = try MessageStore.inMemory()
         try store.importMessages([msg("a", "you coming?", at: 1_000)], source: "import")

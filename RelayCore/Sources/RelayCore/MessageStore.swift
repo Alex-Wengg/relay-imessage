@@ -101,6 +101,11 @@ public final class MessageStore: @unchecked Sendable {
                     }
                     try insert(m, source: source, now: now)
                     result.inserted += 1
+                    if !m.isFromMe, m.date.timeIntervalSince1970 > now - ImportResult.justInWindow {
+                        let name = (try conversationName(m.conversationID)) ?? m.senderName ?? m.senderHandle ?? "someone"
+                        result.justIn.removeAll { $0 == name }
+                        result.justIn.append(name)
+                    }
                 }
                 try db.run("""
                     INSERT INTO sync_log(at, source, received, inserted, duplicates, rejected, note)
@@ -111,6 +116,10 @@ public final class MessageStore: @unchecked Sendable {
             result.conversations = touched.count
             return result
         }
+    }
+
+    private func conversationName(_ id: String) throws -> String? {
+        try db.query("SELECT name FROM conversations WHERE id = ?", [.text(id)]).first?["name"]?.string?.nonEmpty
     }
 
     private func upsertConversation(_ m: IncomingMessage, now: Double) throws {

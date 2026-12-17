@@ -45,6 +45,11 @@ struct ImportMessagesIntent: AppIntent {
         try ShortcutBridge.finishImport(store: store, read: parsed.messages.count + parsed.rejected.count, oldest: parsed.messages.map(\.date).min())
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
+        if !result.justIn.isEmpty {
+            let newest = parsed.messages.filter { !$0.isFromMe }.map(\.date).max() ?? Date()
+            relayLog.notice("ready: \(result.justIn.count, privacy: .public) chats, \(Int(Date().timeIntervalSince(newest)), privacy: .public) s after the newest text")
+            await ReadySignal.post(result.justIn)
+        }
         return .result(value: result.description)
     }
 }
