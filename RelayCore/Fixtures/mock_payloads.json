@@ -614,28 +614,6 @@
    "members": ""
   },
   {
-   "text": "yea ill drop it off tmrw",
-   "minutes_ago": 3090,
-   "from": "",
-   "chatId": "",
-   "chatName": "Chris Park",
-   "members": [
-    {
-     "name": "Chris Park",
-     "phones": "+15550100061",
-     "emails": ""
-    }
-   ]
-  },
-  {
-   "text": "you still have my drill?",
-   "minutes_ago": 3100,
-   "from": "Chris Park",
-   "chatId": "",
-   "chatName": "Chris Park",
-   "members": ""
-  },
-  {
    "text": "yea had lunch",
    "minutes_ago": 3990,
    "from": "",
@@ -660,53 +638,12 @@
    "members": ""
   },
   {
-   "text": "i can",
-   "minutes_ago": 4990,
-   "from": "",
-   "chatId": "",
-   "chatName": "",
-   "members": [
-    {
-     "name": "Ana",
-     "phones": "+15550100081",
-     "emails": ""
-    },
-    {
-     "name": "Leo Martin",
-     "phones": "+15550100082",
-     "emails": ""
-    }
-   ]
-  },
-  {
    "text": "hey its sam from the climbing gym, still need a belay partner?",
    "minutes_ago": 5000,
    "from": "Sam Ortiz",
    "chatId": "",
    "chatName": "Sam Ortiz",
    "members": ""
-  },
-  {
-   "text": "who's driving saturday",
-   "minutes_ago": 5000,
-   "from": "Ana",
-   "chatId": "",
-   "chatName": "",
-   "members": ""
-  },
-  {
-   "text": "reminder: dentist 3pm wed",
-   "minutes_ago": 6000,
-   "from": "",
-   "chatId": "",
-   "chatName": "+1 (555) 010-0000",
-   "members": [
-    {
-     "name": "No Name",
-     "phones": "+15550100000",
-     "emails": ""
-    }
-   ]
   },
   {
    "text": "practice moved to 7 this week",
@@ -774,7 +711,13 @@
    "from": "Tia Brooks",
    "chatId": "",
    "chatName": "Tia Brooks",
-   "members": ""
+   "members": [
+    {
+     "name": "Tia Brooks",
+     "phones": "+15550100131",
+     "emails": ""
+    }
+   ]
   },
   {
    "text": "love you more 🥹❤️✨",

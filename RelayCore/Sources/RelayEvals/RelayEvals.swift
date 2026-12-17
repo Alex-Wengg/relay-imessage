@@ -218,7 +218,7 @@ public enum PhoneEval {
         PhoneStep(command: "tell mom i'm running 10 min late", expect: .sendTo("Mom"), note: ""),
         PhoneStep(command: "tell the work crew standup moved to 11", expect: .sendTo("Work crew"), note: "a group"),
         PhoneStep(command: "text sam i'll be there at 6", expect: .sendTo("Sam Lee"), note: "two Sams: a draft for the one you text most"),
-        PhoneStep(command: "tell grandpa joe thanks for the card", expect: .sendTo("Grandpa Joe"), note: "two numbers"),
+        PhoneStep(command: "tell grandpa joe thanks for the card", expect: .sendTo("Grandpa Joe"), note: "a relationship word and a name"),
         PhoneStep(command: "tell jose i'm bringing salsa", expect: .sendTo("José 🌮"), note: "accent and emoji in the name"),
         PhoneStep(command: "text marco i'm in for thursday", expect: .sendTo("+1 (416) 555-0142"), note: "not in Contacts"),
         PhoneStep(command: "tell coach ray i'll be there", expect: .sendTo("Coach Ray"), note: "none of your texts there"),

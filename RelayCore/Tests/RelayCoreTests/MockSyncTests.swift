@@ -26,12 +26,33 @@ final class MockSyncTests: XCTestCase {
         return (result, parsed)
     }
 
+    /// The mock chats plus what a real first sync also brings and nobody would text: a
+    /// group with no name, texts to yourself, and older chats past the 15 the Shortcut
+    /// looks up members for (so they come with none).
+    var firstImport: [[String: Any]] {
+        func m(_ chat: String, _ from: String, _ text: String, _ minutes: Double, _ members: Any = "") -> [String: Any] {
+            ["text": text, "from": from, "chatId": "", "chatName": chat, "minutes_ago": minutes, "members": members]
+        }
+        let mock = file.firstImport
+        let withMembers = Set(mock.filter { ($0["members"] as? [Any])?.isEmpty == false }.compactMap { $0["chatName"] as? String })
+        // The 15: the mock chats, the nameless group and your own number.
+        precondition(withMembers.count == ShortcutBridge.firstChats - 2)
+        var extra = [
+            m("", "Ana", "who's driving saturday", 5000),
+            m("", "", "i can", 4990, [["name": "Ana", "phones": "+15550100081", "emails": ""],
+                                      ["name": "Leo Martin", "phones": "+15550100082", "emails": ""]]),
+            m("+1 (555) 010-0000", "", "reminder: dentist 3pm wed", 6000, [["name": "No Name", "phones": file.ownerNumber, "emails": ""]]),
+        ]
+        for i in 1...3 { extra.append(m("Old Friend \(i)", "Old Friend \(i)", "long time no see", 40_000 + Double(i) * 100)) }
+        return mock + extra
+    }
+
     func chat(_ name: String) throws -> Conversation {
         try XCTUnwrap(store.conversations().first { $0.name == name }, "no chat named \(name)")
     }
 
     func testFirstImport() throws {
-        let (result, parsed) = try sync(file.firstImport, at: now)
+        let (result, parsed) = try sync(firstImport, at: now)
 
         // The group with no name can't be told apart from other chats: rejected, not merged.
         XCTAssertEqual(parsed.rejected.count, 2)
@@ -42,7 +63,7 @@ final class MockSyncTests: XCTestCase {
         for c in chats {
             XCTAssertFalse(c.participants.compactMap(\.handle).isEmpty, "\(c.name) has no number")
         }
-        XCTAssertNil(chats.first { $0.name == "Tia Brooks" }, "older than the 15 the Shortcut looked up")
+        XCTAssertNil(chats.first { $0.name == "Old Friend 1" }, "older than the 15 the Shortcut looked up")
         XCTAssertEqual(result.inserted, try store.stats().messages)
 
         // Your own texts: from is empty.
@@ -68,17 +89,17 @@ final class MockSyncTests: XCTestCase {
     }
 
     func testTheSameMessagesReadAgainAreDuplicates() throws {
-        let (first, _) = try sync(file.firstImport, at: now)
+        let (first, _) = try sync(firstImport, at: now)
         // A rerun of the first sync reads the same messages a little later.
         _ = try store.setState("sync.window", nil)
-        let again = ImportPayload.parse([MockPayloads.render(file.firstImport, now: now)], ownerNames: [file.ownerName])
+        let again = ImportPayload.parse([MockPayloads.render(firstImport, now: now)], ownerNames: [file.ownerName])
         let result = try store.importMessages(again.messages, source: "shortcut")
         XCTAssertEqual(result.inserted, again.messages.count - first.inserted, "only the chats past the cap are new")
         XCTAssertEqual(result.duplicates, first.inserted)
     }
 
     func testLaterSyncs() throws {
-        try sync(file.firstImport, at: now)
+        try sync(firstImport, at: now)
         let before = try store.stats().messages
 
         // Mom texts twice, Priya (new) texts once, and the overlap re-reads three.
@@ -97,7 +118,7 @@ final class MockSyncTests: XCTestCase {
     }
 
     func testATextRelaySentIsStoredOnceWhenItSyncsBack() throws {
-        try sync(file.firstImport, at: now)
+        try sync(firstImport, at: now)
         let mom = try chat("Mom")
         let item = try store.enqueue(conversationID: mom.id, text: "running 10 late", now: now)
         try store.markSent(outboxID: item.id, messageGUID: nil, at: now)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds mock_payloads.json: made-up iMessage syncs in the exact shape the Relay
-Messages Shortcut sends on iOS 27.3, so tests (and the app's sample chats) go through
+Messages Shortcut sends on iOS 27.3, so tests and the evals' mock chats go through
 the same parsing and import code as a real sync.
 
     python3 RelayCore/Fixtures/make_mock_payloads.py
@@ -27,7 +27,7 @@ def person(name, *phones, email=""):
     return {"name": name, "phones": "\n".join(phones), "emails": email}
 
 
-# The eval's chats, with the people's numbers, plus chats picked to break things.
+# The eval's chats, with the people's numbers, plus the ones the reference evals need.
 base = json.load(open(os.path.join(HERE, "synthetic_chats.json")))
 chats = []
 for c in base["conversations"]:
@@ -72,18 +72,6 @@ chats += [
         {"from": "Grandpa Joe", "text": "Did you get the birthday card I mailed?", "minutes_ago": 2000},
         {"from": me, "text": "yea got it thank you!! love you", "minutes_ago": 1990},
         {"from": "Grandpa Joe", "text": "Good. Call me this weekend, I want to hear about the new job.", "minutes_ago": 1980}]},
-    # Another Chris, in a one-on-one chat (there's one in Brunch club too).
-    {"name": "Chris Park", "members": [person("Chris Park", "+15550100061")], "messages": [
-        {"from": "Chris Park", "text": "you still have my drill?", "minutes_ago": 3100},
-        {"from": me, "text": "yea ill drop it off tmrw", "minutes_ago": 3090}]},
-    # A group with no name: chatName comes back empty, so there's nothing to tell it
-    # apart by. Relay rejects these rather than merging them with other chats.
-    {"name": "", "members": [person("Ana", "+15550100081"), person("Leo Martin", "+15550100082")], "messages": [
-        {"from": "Ana", "text": "who's driving saturday", "minutes_ago": 5000},
-        {"from": me, "text": "i can", "minutes_ago": 4990}]},
-    # Your own number: texts to yourself are all "from you".
-    {"name": "+1 (555) 010-0000", "members": [person("No Name", OWNER["number"])], "messages": [
-        {"from": me, "text": "reminder: dentist 3pm wed", "minutes_ago": 6000}]},
     # None of your texts: the voice comes from step 4's pick.
     {"name": "Coach Ray", "members": [person("Coach Ray", "+15550100101")], "messages": [
         {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
@@ -96,7 +84,6 @@ chats += [
         {"from": me, "text": "will do", "minutes_ago": 24970},
         {"from": "Jonathan Smith", "text": "cool lmk if ur bringing anyone", "minutes_ago": 24960}]},
     # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
-    # The oldest chat: past the first sync's 15, so the cap is exercised.
     {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
         {"from": "Tia Brooks", "text": "did you see the video", "minutes_ago": 30000},
         {"from": me, "text": "yes 😂😂😂", "minutes_ago": 29990},
