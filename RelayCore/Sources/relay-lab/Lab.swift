@@ -5,7 +5,14 @@ import RelayEvals
 
 /// One request typed in the lab, and what Relay did with it.
 struct Try: Identifiable {
+    /// Reply: someone texted first and the request answers them. You start it: a text with
+    /// nothing to answer, like "tell mom I'm running late".
+    enum Kind: String { case reply = "Reply", start = "You start it" }
+
     let id = UUID()
+    var kind: Kind
+    /// For a reply, the text that arrived first: "Jordan Reyes: you up?".
+    var arrived: String?
     var request: String
     var result: AgentResult
     var prompt: String
@@ -27,7 +34,15 @@ final class Lab: ObservableObject {
     @Published var messages: [Message] = []
     @Published var picks = ""
     @Published var busy: String?
+    /// The "You start it" request.
     @Published var request = ""
+    /// The reply section: who texts, what they say, and the request that answers it.
+    @Published var arriveFrom: String?
+    @Published var arriveText = ""
+    @Published var replyRequest = Lab.replyDefault
+    static let replyDefault = "reply to that"
+    /// The text that arrived last, shown on the replies after it.
+    private var lastArrived: String?
     @Published var tries: [Try] = []
     @Published var tab = Tab.tryIt
     @Published var evalTitle = ""
@@ -65,6 +80,7 @@ final class Lab: ObservableObject {
             shortcut = MockShortcut(store: store)
             self.picks = "Voices: casual \(picks.casual?.name ?? "none") · professional \(picks.professional?.name ?? "none")"
             tries = []
+            lastArrived = nil
             reload()
             select(chats.first?.id)
         } catch {
@@ -88,12 +104,33 @@ final class Lab: ObservableObject {
         }.map(\.element)
     }
 
+    /// A text from the chat picked in the reply section arrives now, as the Shortcut would
+    /// store it after the notification. In a group it's from whoever texted there last.
+    func textArrives() {
+        let text = arriveText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let store, let id = arriveFrom ?? selected, let c = chats.first(where: { $0.id == id }) else { return }
+        let last = ((try? store.messages(conversationID: c.id, limit: 50)) ?? []).last { !$0.isFromMe }
+        let sender = c.isGroup ? (last?.senderName ?? c.participants.first?.name ?? c.name) : c.name
+        let handle = c.isGroup ? last?.senderHandle : c.participants.first?.handle
+        do {
+            try store.importMessages([IncomingMessage(
+                guid: "lab-\(UUID().uuidString)", conversationID: c.id, conversationName: c.name, isGroup: c.isGroup,
+                participants: c.participants, senderName: sender, senderHandle: handle, isFromMe: false,
+                text: text, date: Date())], source: "lab")
+        } catch { self.error = error.localizedDescription; return }
+        lastArrived = c.isGroup ? "\(sender) in \(c.name): \(text)" : "\(c.name): \(text)"
+        arriveText = ""
+        reload()
+        select(c.id)
+    }
+
     func why(_ c: Conversation) -> String? {
         sort == .important ? MockChats.important.first { $0.name == c.name }?.why : nil
     }
 
     func select(_ id: String?) {
         selected = id
+        arriveFrom = id
         loadMessages()
     }
 
@@ -109,7 +146,17 @@ final class Lab: ObservableObject {
 
     // MARK: Trying a request
 
-    func run() async {
+    func runReply() async {
+        await run(replyRequest, kind: .reply, arrived: lastArrived)
+        replyRequest = Self.replyDefault
+    }
+
+    func runStart() async {
+        await run(request, kind: .start, arrived: nil)
+        request = ""
+    }
+
+    private func run(_ request: String, kind: Try.Kind, arrived: String?) async {
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let store, let recorder, let shortcut, busy == nil else { return }
         busy = "Running \"\(text)\"…"
@@ -117,9 +164,8 @@ final class Lab: ObservableObject {
         recorder.clear()
         let before = outboxIDs()
         let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text)
-        tries.insert(Try(request: text, result: result, prompt: Self.render(recorder.calls),
+        tries.insert(Try(kind: kind, arrived: arrived, request: text, result: result, prompt: Self.render(recorder.calls),
                          draftOpen: result.draft != nil && result.outcome == .draft, sentIDs: sentSince(before)), at: 0)
-        request = ""
         reload()
         if let id = result.conversation?.id ?? result.draft?.conversationID { select(id) }
     }
@@ -153,8 +199,7 @@ final class Lab: ObservableObject {
     /// Undo, then the same request again: another sample of what the model writes.
     func again(_ t: Try) async {
         undo(t)
-        request = t.request
-        await run()
+        await run(t.request, kind: t.kind, arrived: t.arrived)
     }
 
     /// Undo every try, newest first.

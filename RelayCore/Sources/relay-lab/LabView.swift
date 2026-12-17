@@ -173,13 +173,39 @@ struct TryPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                TextField("tell mom I'm running late", text: $lab.request)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await lab.run() } }
-                Button("Run") { Task { await lab.run() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(lab.busy != nil || lab.request.trimmingCharacters(in: .whitespaces).isEmpty)
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(title: "Reply", note: "someone texts you, then you answer")
+                HStack {
+                    Picker("", selection: $lab.arriveFrom) {
+                        ForEach(lab.listed) { c in Text(c.name).tag(Optional(c.id)) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                    TextField("their text", text: $lab.arriveText)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { lab.textArrives() }
+                    Button("Text arrives") { lab.textArrives() }
+                        .disabled(lab.busy != nil || lab.arriveText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                HStack {
+                    TextField(Lab.replyDefault, text: $lab.replyRequest)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await lab.runReply() } }
+                    Button("Run") { Task { await lab.runReply() } }
+                        .disabled(lab.busy != nil || lab.replyRequest.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(10)
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle(title: "You start it", note: "no text to answer")
+                HStack {
+                    TextField("tell mom I'm running late", text: $lab.request)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await lab.runStart() } }
+                    Button("Run") { Task { await lab.runStart() } }
+                        .disabled(lab.busy != nil || lab.request.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
             .padding(10)
             HStack {
@@ -192,13 +218,25 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Type a request as you'd say it to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Reply: pick who texts you, type their text and press Text arrives, then ask Relay to answer it. You start it: a text with nothing to answer. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }
                 }
                 .padding(10)
             }
+        }
+    }
+}
+
+struct SectionTitle: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.headline)
+            Text(note).font(.callout).foregroundStyle(.secondary)
         }
     }
 }
@@ -210,6 +248,10 @@ struct TryCard: View {
     var body: some View {
         let r = t.result
         VStack(alignment: .leading, spacing: 6) {
+            Text(t.kind.rawValue.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            if let arrived = t.arrived {
+                Text("↘ " + arrived).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            }
             Text(t.request).font(.body.weight(.semibold))
             HStack(spacing: 6) {
                 Tag(text: t.undone ? "Undone" : label(r), color: t.undone ? .gray : color(r))
