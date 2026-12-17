@@ -217,11 +217,12 @@ public enum Register: String, Sendable, CaseIterable {
     /// the user or describes how they write.
     public static let definitions = """
     Casual and professional chats:
-    - Casual optimizes for speed: lowercase starts, missing apostrophes (dont, im), shorthand (rn, tmrw, u), \
-    emoji reactions, and rapid-fire bursts of short texts ("wait", "hold on", "just saw it").
+    - Casual optimizes for speed: lowercase starts, dropped apostrophes, shorthand, emoji reactions, and \
+    rapid-fire bursts of short texts.
     - Professional optimizes for clarity and impression: one coherent thought in a single message, standard \
     capitalization, basic punctuation, and few slang terms or typos.
-    These are typical; the user's own texts decide where they differ.
+    These describe kinds of chat, not this user: every word comes from the user's own texts, which decide \
+    where they differ.
     """
 
     // MARK: Voice guides
@@ -265,7 +266,8 @@ public enum Register: String, Sendable, CaseIterable {
             .system(guideSystemPrompt(register)),
             .user("The user's texts to \(who), newest first:\n\(texts)"),
         ], tools: [])
-        var guide = hideNames(cleanGuide(r.text ?? ""), names: names)
+        let own = examples.prefix(guideTextLimit).joined(separator: "\n")
+        var guide = hideNames(keepOwnQuotes(cleanGuide(r.text ?? ""), texts: own), names: names)
         let picked = samples(Array(examples.prefix(guideTextLimit)), names: names)
         if !picked.isEmpty {
             guide += "\nSamples (their own texts, for rhythm and wording, not facts):\n" + picked.map { "- \($0)" }.joined(separator: "\n")
@@ -280,18 +282,17 @@ public enum Register: String, Sendable, CaseIterable {
         You write a short profile so another writer can text exactly like this person in their \(r.rawValue) \
         chats, and not like a polite AI. Use these three headings, each followed by 2 to 5 lines starting with "- ":
         Hard rules: capitalization; end punctuation (do they drop the period on one-sentence texts?); \
-        apostrophes (don't vs dont, I'll vs ill); "!" as a softener, or never; which emoji, or none; one \
+        apostrophes in contractions; exclamation marks as a softener, or never; which emoji, or none; one \
         message or bursts of short texts; typical length in words.
-        Signature phrases: how they say hi, yes or ok, thanks and bye; their usual acknowledgment ("sounds \
-        good", "got it", "bet"); filler words and softeners they reach for ("honestly", "happy to", "let me \
-        know"). Quote them exactly.
-        Never: what would sound fake from them: greetings, sign-offs, emoji, "!" or phrases they don't use \
-        (e.g. no 🙏, no "Best,"), and whether they're warm and chatty or crisp and minimal, so a reply \
-        doesn't drift.
-        Only what the texts show. Describe habits, not content: no names, places, plans or other facts from \
-        the texts. Typos aren't habits: leave them out. Output only the three headings and their lines.
-
-        \(definitions)
+        Signature phrases: the words they use to greet, agree, acknowledge, thank and close, and the filler \
+        words or softeners they reach for, quoted exactly as they appear in the texts. If none appear, write \
+        "- None observed".
+        Never: kinds of things their texts never have that a generic assistant would add (a greeting, a \
+        sign-off, emoji, exclamation marks, filler or softeners), and whether they're warm and chatty or \
+        crisp and minimal, so a reply doesn't drift. Name kinds of things, never phrases.
+        Quote only words that appear in their texts, exactly as they wrote them. Only what the texts show. \
+        Describe habits, not content: no names, places, plans or other facts from the texts. Typos aren't \
+        habits: leave them out. Output only the three headings and their lines.
         """
     }
 
@@ -305,6 +306,28 @@ public enum Register: String, Sendable, CaseIterable {
         }
         guard out.contains(where: { $0.hasPrefix("- ") }) else { return lines.prefix(20).joined(separator: "\n") }
         return out.prefix(20).joined(separator: "\n")
+    }
+
+    /// Drops every line that quotes a phrase the user never wrote: an invented signature
+    /// phrase, or a "never say …" that would only put the phrase in front of the model
+    /// writing replies. A heading left with no lines goes too.
+    static func keepOwnQuotes(_ guide: String, texts: String) -> String {
+        let corpus = texts.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        let quote = try! NSRegularExpression(pattern: #"["“]([^"”\n]{1,40})["”]"#)
+        var kept: [String] = []
+        for line in guide.split(separator: "\n").map(String.init) {
+            let ns = line as NSString
+            let quoted = quote.matches(in: line, range: NSRange(location: 0, length: ns.length)).map {
+                ns.substring(with: $0.range(at: 1)).trimmingCharacters(in: CharacterSet(charactersIn: ",.!?;: "))
+                    .lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+            }.filter { !$0.isEmpty }
+            if quoted.allSatisfy(corpus.contains) { kept.append(line) }
+        }
+        // Headings with nothing under them.
+        return kept.enumerated().filter { i, line in
+            guard guideHeadings.contains(line) else { return true }
+            return i + 1 < kept.count && !guideHeadings.contains(kept[i + 1])
+        }.map(\.element).joined(separator: "\n")
     }
 
     /// "**Hard rules**", "### 1. Hard rules", "Hard rules (casual):"; not "3. Never use emoji".

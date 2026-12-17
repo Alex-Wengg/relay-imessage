@@ -53,10 +53,10 @@ final class RegisterTests: XCTestCase {
     }
 
     func testCasualAndProfessionalAreDefinedInEveryWritingPrompt() async throws {
-        for prompt in [Agent.systemPrompt, Register.guideSystemPrompt(.casual)] {
-            XCTAssertTrue(prompt.contains("Casual optimizes for speed: lowercase starts, missing apostrophes (dont, im)"), prompt)
-            XCTAssertTrue(prompt.contains("Professional optimizes for clarity and impression"), prompt)
-        }
+        XCTAssertTrue(Agent.systemPrompt.contains("Casual optimizes for speed: lowercase starts, dropped apostrophes"))
+        XCTAssertTrue(Agent.systemPrompt.contains("Professional optimizes for clarity and impression"))
+        XCTAssertFalse(Register.guideSystemPrompt(.casual).contains("Casual optimizes"),
+                       "the guide writer reads only the user's texts, not what casual texts usually look like")
         let model = ScriptedModel([ModelResponse(text: "omw", toolCalls: [])])
         _ = try await Register.preview("running late", register: .casual, examples: ["lol ok"], model: model)
         XCTAssertTrue(model.calls[0][0].content!.contains("Casual optimizes for speed"))
@@ -91,9 +91,44 @@ final class RegisterTests: XCTestCase {
             """, "the headings and lines, then verbatim samples: no repeats, no one-word or very long texts, names hidden")
         let sent = model.calls[0]
         XCTAssertTrue(sent[0].content!.contains("Describe habits, not content"))
-        XCTAssertTrue(sent[0].content!.contains("Never: what would sound fake from them"))
+        XCTAssertTrue(sent[0].content!.contains("Quote only words that appear in their texts"))
+        // No example words of our own for the model to copy into the profile.
+        for planted in ["sounds good", "got it", "bet", "honestly", "happy to", "let me know", "🙏", "Best,", "dont", "tmrw"] {
+            XCTAssertFalse(sent[0].content!.contains(planted), planted)
+        }
         XCTAssertTrue(sent[1].content!.contains("- ppl r wild lmao"))
         XCTAssertTrue(sent[1].content!.contains("a friend"))
+    }
+
+    func testAGuideQuotesOnlyTheUsersOwnWords() {
+        let guide = """
+        Hard rules:
+        - lowercase, no periods
+        Signature phrases:
+        - "yea" for yes, "ok" to acknowledge
+        - "sounds good" when agreeing
+        Never:
+        - Never say "got it", "bet" or "no worries"
+        - No greetings, sign-offs or emoji
+        """
+        XCTAssertEqual(Register.keepOwnQuotes(guide, texts: "yea ill be there\nok"), """
+            Hard rules:
+            - lowercase, no periods
+            Signature phrases:
+            - "yea" for yes, "ok" to acknowledge
+            Never:
+            - No greetings, sign-offs or emoji
+            """)
+        XCTAssertEqual(Register.keepOwnQuotes("Signature phrases:\n- \"sounds good\"\nNever:\n- no emoji", texts: "ok"), "Never:\n- no emoji",
+                       "a heading left empty goes")
+    }
+
+    func testRepliesDontRepeatTextsAlreadyInTheHistory() async throws {
+        let store = try makeStore()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
+        _ = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell mom im on my way")
+        let user = model.calls[0][1].content!
+        XCTAssertEqual(user.components(separatedBy: "yea ill be there").count - 1, 1, "once, in the history: \(user)")
     }
 
     func testGuideCleanupTakesTheFormatsTheModelUses() {

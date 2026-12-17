@@ -22,14 +22,24 @@ var fixturePath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 var mockPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../Fixtures/mock_payloads.json").standardized.path
 var only: String?
+/// Eval 1: write a voice guide from the chat's earlier texts first, as step 4 would.
+var withGuides = false
+/// Eval 1: predictions per chat.
+var repeats = 1
+/// Eval 1: reuse the dictated commands from this file (or save them there), so two
+/// prompt versions are compared on the same commands.
+var commandsPath: String?
 var args = CommandLine.arguments.dropFirst().makeIterator()
 while let a = args.next() {
     switch a {
     case "--model": model = args.next() ?? model
     case "--fixture": fixturePath = args.next() ?? fixturePath
     case "--only": only = args.next()
+    case "--guides": withGuides = true
+    case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
+    case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice] [--guides] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -100,6 +110,21 @@ func features(_ s: String) -> (lower: Bool, end: String, emoji: Bool, words: Int
 
 /// Share of five checks where the predicted text matches the real one: casing, ending
 /// punctuation, emoji use, length (within 2x) and spelling variants ("yea" vs "yeah").
+func matches(_ pattern: String, in text: String) -> [String] {
+    let re = try! NSRegularExpression(pattern: pattern)
+    return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m in
+        Range(m.range(at: 1), in: text).map { String(text[$0]) }
+    }
+}
+
+/// Words and phrases the prompts have used as examples, as found in a text.
+let promptExampleWords = ["u", "rn", "tmrw", "dont", "im", "ill", "bet", "honestly", "wait", "hold on", "just saw it",
+                          "sounds good", "got it", "happy to", "let me know", "best", "🙏"]
+func promptWordsIn(_ text: String) -> [String] {
+    let padded = " " + text.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber || $0.unicodeScalars.first!.properties.isEmoji && !$0.isNumber) }).joined(separator: " ") + " "
+    return promptExampleWords.filter { $0 == "🙏" ? text.contains($0) : padded.contains(" \($0) ") }
+}
+
 func styleAgreement(real: String, predicted: String) -> Double {
     let a = features(real), b = features(predicted)
     var ok = 0
@@ -146,28 +171,46 @@ if only == nil || only == "hide" {
     print("Eval 1: hide the user's last reply, predict it from a dictated command")
     print(cell("chat", 15), cell("command", 34), cell("real", 30), cell("predicted", 30), "style  outcome  model ms  total ms")
     var agreements: [Double] = []
+    var phantoms: [String] = []
+    var cached: [String: String] = commandsPath.flatMap { try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: $0))) } ?? [:]
     for chat in fixture.conversations {
         guard let idx = chat.messages.lastIndex(where: { $0.from == "me" }) else { continue }
         let real = chat.messages[idx].text
         let context = chat.messages.prefix(idx).suffix(6).map { "\($0.from == "me" ? "Me" : $0.from): \($0.text)" }
         // The command is derived by the model, outside the timed agent run.
-        let instruction: String
-        do {
+        var instruction = cached[chat.id] ?? ""
+        if instruction.isEmpty { do {
             let r = try await client.complete(messages: [
                 .system("You turn a text message into the short command its sender might have dictated to a voice assistant, e.g. \"tell him I'm running late\" or \"reply yes\". Paraphrase the gist in plain words; don't copy the message's wording, slang or style. Mention who it's for by first name or group name. Output only the command."),
                 .user("To: \(chat.name)\(chat.is_group ? " (group chat)" : "")\nRecent messages:\n\(context.joined(separator: "\n"))\n\nMessage the sender wrote next: \"\(real)\""),
             ], tools: [])
             instruction = (r.text ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\"' \n"))
+            cached[chat.id] = instruction
         } catch {
             print(cell(chat.name, 15), "command failed: \(error.localizedDescription)")
             continue
-        }
+        } }
+        // A prompt example word the user never uses anywhere (this chat before the hidden
+        // reply, every other chat) came from the prompts, not from them.
+        let mineBefore = chat.messages.prefix(idx).filter { $0.from == "me" }.map(\.text)
+        let mineElsewhere = fixture.conversations.filter { $0.id != chat.id }.flatMap { $0.messages.filter { $0.from == "me" }.map(\.text) }
+        let usedWords = Set((mineBefore + mineElsewhere).flatMap(promptWordsIn))
+        for _ in 0..<repeats {
         let store = try makeStore(truncate: (chat.id, idx))
+        if withGuides, let conv = try store.conversations().first(where: { $0.id == chat.id }), !mineBefore.isEmpty {
+            let r = Register.of(conv, store: store)
+            let guide = try await Register.writeGuide(register: r, examples: mineBefore.reversed(),
+                                                      names: [conv.name] + conv.participants.compactMap(\.name), model: client)
+            try Register.setReferences(casual: r == .casual ? conv.id : nil, professional: r == .professional ? conv.id : nil, store: store)
+            try Register.setGuide(guide, for: r, from: conv.id, store: store)
+        }
         let agent = Agent(store: store, model: client, sender: NoopSender(), config: AgentConfig(autoSendMaxWords: 1000))
         let result = await agent.run(request: instruction)
         let predicted = result.message ?? result.text
         let agreement = result.message == nil ? 0 : styleAgreement(real: real, predicted: predicted)
         if result.message != nil { agreements.append(agreement) }
+        let borrowed = promptWordsIn(predicted).filter { !usedWords.contains($0) }
+        phantoms += borrowed
         totals.append(result.timings.totalMs)
         if let first = result.timings.modelMs.first { firstCalls.append(first) }
         outcomes[result.outcome.rawValue, default: 0] += 1
@@ -175,10 +218,14 @@ if only == nil || only == "hide" {
         print(cell(chat.name, 15), cell(instruction, 34), cell(real, 30), cell(predicted, 30),
               String(format: "%.0f%%", agreement * 100).padding(toLength: 6, withPad: " ", startingAt: 0),
               result.outcome.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0),
-              modelMs.padding(toLength: 9, withPad: " ", startingAt: 0), Int(result.timings.totalMs))
+              modelMs.padding(toLength: 9, withPad: " ", startingAt: 0), Int(result.timings.totalMs),
+              borrowed.isEmpty ? "" : "  borrowed: \(borrowed)")
+        }
     }
+    if let commandsPath { try JSONEncoder().encode(cached).write(to: URL(fileURLWithPath: commandsPath)) }
     if !agreements.isEmpty {
-        print(String(format: "\nmean style agreement: %.0f%% over %d predictions\n", agreements.reduce(0, +) / Double(agreements.count) * 100, agreements.count))
+        print(String(format: "\nmean style agreement: %.0f%% over %d predictions", agreements.reduce(0, +) / Double(agreements.count) * 100, agreements.count))
+        print("words from the prompts' examples the user never used in that chat: \(phantoms.count) \(phantoms.isEmpty ? "" : "\(phantoms)")\n")
     }
 }
 
@@ -311,6 +358,16 @@ if only == "voice" {
         let guideWords = Set(guide.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
         let leaked = names.filter(guideWords.contains)
         print("\n\(r.rawValue): \(conv.name), \(mine.count) of the user's texts, guide in \(Int(ms)) ms\(leaked.isEmpty ? "" : "   LEAKED NAMES: \(leaked.sorted())")")
+        // Every phrase the guide quotes should come from the user's texts, not from the prompt.
+        let rules = guide.components(separatedBy: "\nSamples (")[0]
+        // Quotes on one line; a match that starts or ends with a space or comma is the gap between two quotes.
+        let quotes = matches(#"[\"“]([^\"”\n]{1,40})[\"”]"#, in: rules)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ",.!?;: ")) }
+            .filter { q in q.first.map { $0.isLetter || $0.unicodeScalars.first!.properties.isEmoji } ?? false }
+        let corpus = mine.joined(separator: "\n").lowercased()
+        let firstName = conv.name.split(separator: " ").first.map(String.init) ?? conv.name
+        let invented = quotes.filter { !corpus.contains($0.replacingOccurrences(of: "[name]", with: firstName, options: .caseInsensitive).lowercased()) }
+        print("quoted phrases: \(quotes.count), not in their texts: \(invented.count) \(invented)")
         print(guide)
         let text = try await Register.preview("running 10 min late", register: r, examples: Array(mine), guide: guide, model: client)
         print("\"running 10 min late\" -> \(text)")

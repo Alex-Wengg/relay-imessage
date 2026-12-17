@@ -96,8 +96,8 @@ public final class Agent {
     Rules:
     - Write the message in the user's own voice to this person or group. Match the style notes and the \
     example texts exactly: casing, punctuation, spelling variants, emoji habits and length.
-    - Copy the user's habits (lowercase, no end punctuation, shorthand like "u", "rn", "tmrw") but never \
-    their typos: if an example has a misspelling like "teh" or "tomorow", spell that word correctly.
+    - Copy the user's habits (casing, punctuation, shorthand) but never their typos: spell every word \
+    correctly. Use only words and phrases the user's own texts show; add no stock phrases of your own.
     - The request is dictated speech, transcribed: its casing, punctuation and wording are not how \
     the user texts. Take only its meaning; take the style from the notes and examples for this chat. \
     Users write differently to different people (e.g. capitalized full sentences to a recruiter, \
@@ -295,9 +295,11 @@ public final class Agent {
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
             out += "\nHow the user texts in this chat:\n\(style.render())\n"
-            let examples = style.examples(config.exampleCount)
+            // Texts already in the history above aren't repeated.
+            let shown = Set(history.filter(\.isFromMe).map(\.text))
+            let examples = style.examples(config.exampleCount).filter { !shown.contains($0) }
             if !examples.isEmpty {
-                out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
+                out += "More of the user's texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
             if register == .casual, !question {
                 out += "\nThis is a casual chat.\n"
