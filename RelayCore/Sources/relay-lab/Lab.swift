@@ -37,7 +37,7 @@ final class Lab: ObservableObject {
     @Published var request = ""
     /// The "Reply to a text" request.
     @Published var replyRequest = Lab.replyDefault
-    static let replyDefault = "reply to that"
+    static let replyDefault = "reply"
     @Published var tries: [Try] = []
     @Published var error: String?
 
