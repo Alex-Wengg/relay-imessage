@@ -254,7 +254,7 @@ public enum Register: String, Sendable, CaseIterable {
     }
 
     /// The model writes the guide from up to 20 of the user's texts in the picked chat:
-    /// hard rules, signature phrases and a never list. Then 4 of those texts verbatim,
+    /// how they write, their words, and what to avoid. Then 4 of those texts verbatim,
     /// picked by code (the model can't invent them), with the chat's names replaced by
     /// "[name]" so "Hi Dana" doesn't turn up in a text to someone else. `names` are the
     /// chat's name and its people's names.
@@ -264,7 +264,7 @@ public enum Register: String, Sendable, CaseIterable {
         let texts = examples.prefix(guideTextLimit).map { "- \($0)" }.joined(separator: "\n")
         let r = try await model.complete(messages: [
             .system(guideSystemPrompt(register)),
-            .user("The user's texts to \(who), newest first:\n\(texts)"),
+            .user("Their texts to \(who), newest first:\n\(texts)"),
         ], tools: [])
         let own = examples.prefix(guideTextLimit).joined(separator: "\n")
         var guide = hideNames(keepOwnQuotes(cleanGuide(r.text ?? ""), texts: own), names: names)
@@ -275,24 +275,35 @@ public enum Register: String, Sendable, CaseIterable {
         return guide
     }
 
-    static let guideHeadings = ["Hard rules:", "Signature phrases:", "Never:"]
+    static let guideHeadings = ["How they write:", "Their words:", "Avoid:"]
 
     static func guideSystemPrompt(_ r: Register) -> String {
-        """
-        You write a short profile so another writer can text exactly like this person in their \(r.rawValue) \
-        chats, and not like a polite AI. Use these three headings, each followed by 2 to 5 lines starting with "- ":
-        Hard rules: capitalization; end punctuation (do they drop the period on one-sentence texts?); \
-        apostrophes in contractions; exclamation marks as a softener, or never; which emoji, or none; one \
-        message or bursts of short texts; typical length in words.
-        Signature phrases: the words they use to greet, agree, acknowledge, thank and close, and the filler \
-        words or softeners they reach for, quoted exactly as they appear in the texts. If none appear, write \
-        "- None observed".
-        Never: kinds of things their texts never have that a generic assistant would add (a greeting, a \
-        sign-off, emoji, exclamation marks, filler or softeners), and whether they're warm and chatty or \
-        crisp and minimal, so a reply doesn't drift. Name kinds of things, never phrases.
-        Quote only words that appear in their texts, exactly as they wrote them. Only what the texts show. \
-        Describe habits, not content: no names, places, plans or other facts from the texts. Typos aren't \
-        habits: leave them out. Output only the three headings and their lines.
+        let side = r == .casual ? "casual side, from their texts to a friend or family member"
+                                : "professional side, from their texts to a recruiter, client or colleague"
+        return """
+        You study how one person texts, so another writer can reply as them. Relay keeps two profiles per \
+        person, because people write differently to friends and to work contacts: this one covers their \
+        \(side).
+
+        Read the texts and describe the patterns that make them sound like themselves, so a writer can \
+        follow them in a new situation: a different request, or someone else of the same kind. Describe \
+        tendencies, not fixed rules, and say when there are too few texts to tell.
+
+        How they write:
+        - how they capitalize, end their texts, write contractions, use exclamation marks and emoji, how \
+        long their texts run, and whether a thought goes in one text or several.
+        Their words:
+        - words and phrases they reuse to greet, agree, acknowledge, thank, sign off or soften a request, \
+        copied exactly from the texts. If there are none, write "- None in these texts".
+        Avoid:
+        - things a generic assistant would add that this person doesn't, such as greetings, sign-offs, \
+        emoji, exclamation marks or extra politeness. Describe each as a habit, like no sign-off, rather \
+        than quoting phrases they never use. Add one line on their tone, like warm and chatty or brief \
+        and to the point.
+
+        Every line must come from the texts, and quote only words that appear in them. Describe how they \
+        write, not what they wrote about: no names, places, plans or other facts. Spelling mistakes aren't \
+        habits. Output only the three sections.
         """
     }
 
@@ -330,7 +341,7 @@ public enum Register: String, Sendable, CaseIterable {
         }.map(\.element).joined(separator: "\n")
     }
 
-    /// "**Hard rules**", "### 1. Hard rules", "Hard rules (casual):"; not "3. Never use emoji".
+    /// "**How they write**", "### 1. How they write", "How they write (casual):"; not "3. Avoid emoji".
     static func heading(_ line: String) -> String? {
         let plain = line.filter { !"*#_".contains($0) }.lowercased()
             .trimmingCharacters(in: CharacterSet(charactersIn: "0123456789.) "))

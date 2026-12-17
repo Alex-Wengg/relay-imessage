@@ -74,24 +74,25 @@ final class RegisterTests: XCTestCase {
     }
 
     func testTheAIWritesAVoiceGuideFromThePickedChat() async throws {
-        let reply = "Here's the profile:\n### 1. Hard rules (casual):\n- lowercase, no end punctuation\n## Signature phrases\n• says \"ppl\" and \"lmao\"\n**Never:**\n- no 🙏\nHope this helps!"
+        let reply = "Here's the profile:\n### 1. How they write (casual):\n- lowercase, no end punctuation\n## Their words\n• says \"ppl\" and \"lmao\"\n**Avoid:**\n- no 🙏\nHope this helps!"
         let model = ScriptedModel([ModelResponse(text: reply, toolCalls: [])])
         let examples = ["ppl r wild lmao", "omw", "yo Jordan u coming", "ppl r wild lmao", "a b c d e f g h i j k l m n o p q r s t u v w x y z aa bb cc dd ee"]
         let guide = try await Register.writeGuide(register: .casual, examples: examples, names: ["Jordan Reyes"], model: model)
         XCTAssertEqual(guide, """
-            Hard rules:
+            How they write:
             - lowercase, no end punctuation
-            Signature phrases:
+            Their words:
             - says "ppl" and "lmao"
-            Never:
+            Avoid:
             - no 🙏
             Samples (their own texts, for rhythm and wording, not facts):
             - ppl r wild lmao
             - yo [name] u coming
             """, "the headings and lines, then verbatim samples: no repeats, no one-word or very long texts, names hidden")
         let sent = model.calls[0]
-        XCTAssertTrue(sent[0].content!.contains("Describe habits, not content"))
-        XCTAssertTrue(sent[0].content!.contains("Quote only words that appear in their texts"))
+        XCTAssertTrue(sent[0].content!.contains("Describe how they write, not what they wrote about"))
+        XCTAssertTrue(sent[0].content!.contains("quote only words that appear in them"))
+        XCTAssertTrue(sent[0].content!.contains("this one covers their casual side"), "it says which of the two profiles this is")
         // No example words of our own for the model to copy into the profile.
         for planted in ["sounds good", "got it", "bet", "honestly", "happy to", "let me know", "🙏", "Best,", "dont", "tmrw"] {
             XCTAssertFalse(sent[0].content!.contains(planted), planted)
@@ -102,24 +103,24 @@ final class RegisterTests: XCTestCase {
 
     func testAGuideQuotesOnlyTheUsersOwnWords() {
         let guide = """
-        Hard rules:
+        How they write:
         - lowercase, no periods
-        Signature phrases:
+        Their words:
         - "yea" for yes, "ok" to acknowledge
         - "sounds good" when agreeing
-        Never:
-        - Never say "got it", "bet" or "no worries"
+        Avoid:
+        - No "got it", "bet" or "no worries"
         - No greetings, sign-offs or emoji
         """
         XCTAssertEqual(Register.keepOwnQuotes(guide, texts: "yea ill be there\nok"), """
-            Hard rules:
+            How they write:
             - lowercase, no periods
-            Signature phrases:
+            Their words:
             - "yea" for yes, "ok" to acknowledge
-            Never:
+            Avoid:
             - No greetings, sign-offs or emoji
             """)
-        XCTAssertEqual(Register.keepOwnQuotes("Signature phrases:\n- \"sounds good\"\nNever:\n- no emoji", texts: "ok"), "Never:\n- no emoji",
+        XCTAssertEqual(Register.keepOwnQuotes("Their words:\n- \"sounds good\"\nAvoid:\n- no emoji", texts: "ok"), "Avoid:\n- no emoji",
                        "a heading left empty goes")
     }
 
@@ -132,9 +133,9 @@ final class RegisterTests: XCTestCase {
     }
 
     func testGuideCleanupTakesTheFormatsTheModelUses() {
-        XCTAssertEqual(Register.cleanGuide("**Hard rules**\n- lowercase\n\n**Never**\n- no emoji"), "Hard rules:\n- lowercase\nNever:\n- no emoji")
-        XCTAssertEqual(Register.cleanGuide("Hard rules:\n1. lowercase\n2) no periods\n– short\n3. Never use emoji"),
-                       "Hard rules:\n- lowercase\n- no periods\n- short\n- Never use emoji", "a numbered line starting \"Never\" isn't a heading")
+        XCTAssertEqual(Register.cleanGuide("**How they write**\n- lowercase\n\n**Avoid**\n- no emoji"), "How they write:\n- lowercase\nAvoid:\n- no emoji")
+        XCTAssertEqual(Register.cleanGuide("How they write:\n1. lowercase\n2) no periods\n– short\n3. Avoid emoji"),
+                       "How they write:\n- lowercase\n- no periods\n- short\n- Avoid emoji", "a numbered line starting \"Avoid\" isn't a heading")
         XCTAssertEqual(Register.cleanGuide("lowercase, no periods.\nShort texts."), "lowercase, no periods.\nShort texts.",
                        "an unknown format is kept, not dropped")
         XCTAssertEqual(Register.hideNames("- Opens with \"Hi Dana,\" then the point", names: ["Dana Whitfield"]),
