@@ -150,16 +150,21 @@ struct TryPane: View {
                     .disabled(lab.busy != nil || lab.request.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(10)
-            Menu("Core samples") {
-                ForEach(examples, id: \.self) { e in Button(e) { lab.request = e } }
+            HStack {
+                Menu("Core samples") {
+                    ForEach(examples, id: \.self) { e in Button(e) { lab.request = e } }
+                }
+                .menuStyle(.borderlessButton).fixedSize()
+                Spacer()
+                Button("Undo all sends") { lab.undoAll() }
+                    .disabled(lab.busy != nil || !lab.tries.contains { !$0.undone && !$0.sentIDs.isEmpty })
             }
-            .menuStyle(.borderlessButton).fixedSize()
             .padding(.horizontal, 10).padding(.bottom, 8)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Type a request as you'd say it to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat.")
+                        Text("Type a request as you'd say it to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }
@@ -179,23 +184,28 @@ struct TryCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(t.request).font(.body.weight(.semibold))
             HStack(spacing: 6) {
-                Tag(text: label(r), color: color(r))
+                Tag(text: t.undone ? "Undone" : label(r), color: t.undone ? .gray : color(r))
                 if let name = r.conversation?.name ?? r.draft?.conversationName { Text(name).font(.callout) }
                 Spacer()
                 Text(String(format: "%.2f s · %d model call%@", r.timings.totalMs / 1000, r.modelCalls, r.modelCalls == 1 ? "" : "s"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text(r.outcome == .reply ? r.text : (r.message ?? r.text))
+                .strikethrough(t.undone)
+                .foregroundStyle(t.undone ? .secondary : .primary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
                 .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-            if t.draftOpen {
-                HStack {
+            HStack {
+                if t.draftOpen {
                     Button("Send") { Task { await lab.send(t) } }
                     Button("Discard") { lab.discard(t) }
                 }
+                if !t.sentIDs.isEmpty && !t.undone { Button("Undo") { lab.undo(t) } }
+                Button("Run again") { Task { await lab.again(t) } }
             }
+            .disabled(lab.busy != nil)
             DisclosureGroup("Prompt") {
                 ScrollView {
                     Text(t.prompt).font(.system(.caption, design: .monospaced)).textSelection(.enabled)

@@ -338,6 +338,24 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
+    /// Takes back a text recorded as sent, for the lab's Undo: its outbox row, its message
+    /// and search entry. The chat's last-message time falls back to what's left.
+    public func removeSent(outboxID: String) throws {
+        try queue.sync {
+            try db.transaction {
+                guard let row = try db.query("SELECT conversation_id, message_guid FROM outbox WHERE id = ?", [.text(outboxID)]).first,
+                      let conv = row["conversation_id"]?.string else { return }
+                if let guid = row["message_guid"]?.string {
+                    try db.run("DELETE FROM messages_fts WHERE guid = ?", [.text(guid)])
+                    try db.run("DELETE FROM messages WHERE guid = ?", [.text(guid)])
+                }
+                try db.run("DELETE FROM outbox WHERE id = ?", [.text(outboxID)])
+                try db.run("UPDATE conversations SET last_message_at = (SELECT MAX(sent_at) FROM messages WHERE conversation_id = ?) WHERE id = ?",
+                           [.text(conv), .text(conv)])
+            }
+        }
+    }
+
     /// Hands the oldest waiting text to the Shortcut and marks it as taken, so a second run
     /// can't send it twice. Texts older than `maxAge` are never sent late: they're failed.
     public func claimNextPending(now: Date = Date(), maxAge: TimeInterval = 120) throws -> OutboxItem? {

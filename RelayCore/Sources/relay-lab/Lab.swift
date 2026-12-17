@@ -10,6 +10,9 @@ struct Try: Identifiable {
     var result: AgentResult
     var prompt: String
     var draftOpen: Bool
+    /// The outbox rows of what this try sent, so Undo can take them back.
+    var sentIDs: [String] = []
+    var undone = false
 }
 
 /// The lab's state: one set of mock chats to type requests at, and the last eval run.
@@ -96,8 +99,10 @@ final class Lab: ObservableObject {
         busy = "Running \"\(text)\"…"
         defer { busy = nil }
         recorder.clear()
+        let before = outboxIDs()
         let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text)
-        tries.insert(Try(request: text, result: result, prompt: Self.render(recorder.calls), draftOpen: result.draft != nil && result.outcome == .draft), at: 0)
+        tries.insert(Try(request: text, result: result, prompt: Self.render(recorder.calls),
+                         draftOpen: result.draft != nil && result.outcome == .draft, sentIDs: sentSince(before)), at: 0)
         request = ""
         reload()
         if let id = result.conversation?.id ?? result.draft?.conversationID { select(id) }
@@ -106,14 +111,45 @@ final class Lab: ObservableObject {
     func send(_ t: Try) async {
         guard let store, let shortcut, let draft = t.result.draft, let i = tries.firstIndex(where: { $0.id == t.id }) else { return }
         tries[i].draftOpen = false
+        let before = outboxIDs()
         let r = await Agent(store: store, model: recorder ?? client!, sender: shortcut).approve(draft)
         if r.outcome != .sent { error = r.text }
+        if let i = tries.firstIndex(where: { $0.id == t.id }) { tries[i].sentIDs += sentSince(before) }
         reload()
         select(draft.conversationID)
     }
 
     func discard(_ t: Try) {
         if let i = tries.firstIndex(where: { $0.id == t.id }) { tries[i].draftOpen = false }
+    }
+
+    /// Takes back what a try sent: the chat is as it was before it, ready for another try.
+    func undo(_ t: Try) {
+        guard let store, let i = tries.firstIndex(where: { $0.id == t.id }), !tries[i].undone else { return }
+        do {
+            for id in tries[i].sentIDs { try store.removeSent(outboxID: id) }
+            tries[i].undone = true
+            tries[i].draftOpen = false
+        } catch { self.error = error.localizedDescription }
+        reload()
+    }
+
+    /// Undo, then the same request again: another sample of what the model writes.
+    func again(_ t: Try) async {
+        undo(t)
+        request = t.request
+        await run()
+    }
+
+    /// Undo every try, newest first.
+    func undoAll() {
+        for t in tries where !t.undone && !t.sentIDs.isEmpty { undo(t) }
+    }
+
+    private func outboxIDs() -> Set<String> { Set(((try? store?.outbox(limit: 1000)) ?? []).map(\.id)) }
+
+    private func sentSince(_ before: Set<String>) -> [String] {
+        ((try? store?.outbox(limit: 1000)) ?? []).filter { !before.contains($0.id) && $0.status == .sent }.map(\.id)
     }
 
     /// Each model call's messages, as the model got them.

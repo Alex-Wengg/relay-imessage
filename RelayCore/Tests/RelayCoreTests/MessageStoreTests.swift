@@ -36,6 +36,21 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(msgs.last?.guid, "real-guid")
     }
 
+    func testASentTextCanBeTakenBack() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "you coming?", at: 1_000)], source: "import")
+        let before = try XCTUnwrap(store.conversation(id: "chat-1")?.lastMessageAt)
+        let item = try store.enqueue(conversationID: "chat-1", text: "yea omw")
+        try store.markSent(outboxID: item.id, messageGUID: nil, at: Date(timeIntervalSince1970: 1_010))
+        XCTAssertEqual(try store.searchText("omw").count, 1)
+
+        try store.removeSent(outboxID: item.id)
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["you coming?"])
+        XCTAssertTrue(try store.searchText("omw").isEmpty)
+        XCTAssertNil(try store.outboxItem(id: item.id))
+        XCTAssertEqual(try store.conversation(id: "chat-1")?.lastMessageAt, before)
+    }
+
     func testSentWithRealGUIDDedupesAgainstSync() throws {
         let store = try MessageStore.inMemory()
         try store.importMessages([msg("a", "hi", at: 1_000)], source: "import")
