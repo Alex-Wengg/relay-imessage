@@ -1,7 +1,11 @@
 import AppIntents
 import Foundation
+import OSLog
 import RelayCore
 import UserNotifications
+
+/// Relay's log lines: counts, keys and statuses only. Never message text or names.
+let relayLog = Logger(subsystem: "dev.alexwengg.relay", category: "shortcut")
 
 /// The actions the Relay Messages Shortcut calls. They take and return plain text,
 /// because a third-party action can't take the Messages app's own message type.
@@ -31,6 +35,12 @@ struct ImportMessagesIntent: AppIntent {
         try? store.setState("debug.lastPayload", items.prefix(3).joined(separator: "\n\n"))
         try? store.setState("debug.lastRejected", parsed.rejected.prefix(3).joined(separator: "\n\n"))
         let result = try store.importMessages(parsed.messages, rejected: parsed.rejected.count, source: source)
+        let keys = items.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            .map { $0.keys.sorted().joined(separator: ",") } ?? "(not JSON)"
+        let mine = parsed.messages.filter(\.isFromMe).count
+        let groups = parsed.messages.filter { $0.isGroup == true }.count
+        let withMembers = parsed.messages.filter { !$0.participants.isEmpty }.count
+        relayLog.notice("import: \(items.count, privacy: .public) items, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
         try ShortcutBridge.recordImport(store: store, received: items.count, oldest: parsed.messages.map(\.date).min())
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
@@ -46,6 +56,7 @@ struct GetSyncWindowIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
         let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
+        relayLog.notice("sync window: \(window.kind, privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
         return .result(value: ShortcutBridge.json(window))
     }
 }
@@ -59,6 +70,7 @@ struct GetPendingTextIntent: AppIntent {
         // Every run of the Shortcut starts here, so this is how Setup knows it ran.
         try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
         let next = try ShortcutBridge.nextSend(store: AppStore.shared)
+        relayLog.notice("text to send: \(next == ShortcutBridge.none ? "none" : "one handed over", privacy: .public)")
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: next)
     }
@@ -77,6 +89,7 @@ struct ConfirmSentIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try AppStore.shared.markSent(outboxID: requestID, messageGUID: messageID)
+        relayLog.notice("text confirmed sent: \(requestID, privacy: .public)")
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NotificationSender.notificationID(requestID)])
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: "ok")

@@ -120,6 +120,7 @@ final class AppModel: ObservableObject {
         let h = handle.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         try? store.setState("owner.handle", h)
         setupTest = h.flatMap { try? ShortcutBridge.queueSetupTest(store: store, to: $0) }
+        relayLog.notice("first run: test text \(self.setupTest == nil ? "skipped" : "queued", privacy: .public)")
         runShortcut()
     }
 
@@ -152,15 +153,18 @@ final class AppModel: ObservableObject {
         content.body = "Checking that the automation runs…"
         let center = UNUserNotificationCenter.current()
         try? await center.add(UNNotificationRequest(identifier: "relay-test", content: content, trigger: nil))
+        relayLog.notice("automation test: notification posted")
         defer { center.removeDeliveredNotifications(withIdentifiers: ["relay-test"]) }
         for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if let ran = date("bridge.lastRunAt"), ran > start {
                 try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
+                relayLog.notice("automation test: passed")
                 reload()
                 return true
             }
         }
+        relayLog.error("automation test: the shortcut didn't run within 15 s")
         return false
     }
 
@@ -171,6 +175,7 @@ final class AppModel: ObservableObject {
 
     func handle(url: URL) {
         lastCallback = url.absoluteString
+        relayLog.notice("callback: \(url.host ?? "", privacy: .public) \(url.query ?? "", privacy: .public)")
         let message = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "errorMessage" })?.value
         switch url.host {

@@ -16,8 +16,16 @@ final class NotificationSender: MessageSender {
         content.body = "Sending your text…"
         let center = UNUserNotificationCenter.current()
         try await center.add(UNNotificationRequest(identifier: Self.notificationID(item.id), content: content, trigger: nil))
+        relayLog.notice("send notification posted: \(item.id, privacy: .public)")
         defer { center.removeDeliveredNotifications(withIdentifiers: [Self.notificationID(item.id)]) }
-        return try await ShortcutBridge.waitForSend(store: AppStore.shared, id: item.id)
+        do {
+            let guid = try await ShortcutBridge.waitForSend(store: AppStore.shared, id: item.id)
+            relayLog.notice("send done: \(item.id, privacy: .public)")
+            return guid
+        } catch {
+            relayLog.error("send failed: \(item.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
     }
 }
 
