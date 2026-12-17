@@ -70,7 +70,7 @@ struct OnboardingView: View {
             Instruction(items: ["Tap **Add Shortcut** below.",
                                 "Choose **Shortcuts** in the list. (Not there? Tap **Save to Files**, then open the file in Files.)",
                                 "Tap **Add Shortcut**, then come back to Relay."])
-            Text("Added it before? Delete the old **Relay Messages** in Shortcuts first, or Shortcuts keeps both and Relay may run the old one.")
+            Text("Added it before? Delete **every** Relay Messages shortcut in Shortcuts first (numbered ones too), then tap Add Shortcut **once**. Otherwise Shortcuts names the new one Relay Messages 1 and Relay can't find it.")
                 .font(.subheadline).foregroundStyle(.secondary)
 
         case .allow:
@@ -101,8 +101,16 @@ struct OnboardingView: View {
                 if message.localizedCaseInsensitiveContains("out of date") {
                     Button("Add it again") { step = .add }
                 } else if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
-                    Text("The shortcut isn't in Shortcuts yet.").font(.subheadline)
-                    Button("Add it again") { step = .add }
+                    // Usually a numbered copy: adding it while an old one exists makes
+                    // "Relay Messages 1". Adding it again only makes "Relay Messages 2".
+                    Text("Relay runs the shortcut named exactly **Relay Messages**. If one already existed, Shortcuts named the new one **Relay Messages 1**, 2, and so on.")
+                        .font(.subheadline)
+                    Instruction(items: ["Open **Shortcuts** and delete **every** Relay Messages shortcut, numbered ones too.",
+                                        "Come back and tap **Add it again**, once."])
+                    HStack {
+                        Button("Open Shortcuts") { model.openShortcutsApp() }.buttonStyle(.bordered)
+                        Button("Add it again") { step = .add }.buttonStyle(.bordered)
+                    }
                 } else if message.localizedCaseInsensitiveContains("in Settings") {
                     Instruction(items: ["Open **Settings → Apps → Shortcuts → Advanced**.",
                                         "Turn on **Allow Sharing Large Amounts of Data**.",
