@@ -23,7 +23,8 @@ public func emoji(_ t: String) -> Bool {
 }
 /// A link or web address in a text: the chats never give one, so any is made up.
 public func madeUpLink(_ t: String) -> String? {
-    let re = try! NSRegularExpression(pattern: #"https?://\S+|www\.\S+|\b[a-z0-9-]+\.(com|net|org|io|dev|design|co|me|app|ca|site)\b"#,
+    // A URL, a placeholder ("[link]", "<link>"), or a claim to be sending it ("here's my portfolio link").
+    let re = try! NSRegularExpression(pattern: #"https?://\S+|www\.\S+|\b[a-z0-9-]+\.(com|net|org|io|dev|design|co|me|app|ca|site)\b|\[[^\]]*\]|<[^>]*>|\bhere(?:'s| is)\s+(?:my|the)\b[^.!?]*\blink\b"#,
                                       options: .caseInsensitive)
     return re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)).flatMap { Range($0.range, in: t) }.map { String(t[$0]) }
 }

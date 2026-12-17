@@ -166,7 +166,7 @@ public enum Register: String, Sendable, CaseIterable {
     /// chat's name and its people's names.
     public static func writeGuide(register: Register, examples: [String], names: [String] = [],
                                   model: ModelClient) async throws -> String {
-        let who = register == .casual ? "a friend or family member" : "a professional contact, like a recruiter or a client"
+        let who = register == .casual ? "a friend or family member" : "a work contact"
         let texts = examples.prefix(guideTextLimit).map { "- \($0)" }.joined(separator: "\n")
         let r = try await model.complete(messages: [
             .system(guideSystemPrompt(register)),
@@ -185,7 +185,7 @@ public enum Register: String, Sendable, CaseIterable {
 
     static func guideSystemPrompt(_ r: Register) -> String {
         let side = r == .casual ? "casual side, from their texts to a friend or family member"
-                                : "professional side, from their texts to a recruiter, client or colleague"
+                                : "professional side, from their texts to a work contact"
         return """
         You study how one person texts, so another writer can reply as them. Relay keeps two profiles per \
         person, because people write differently to friends and to work contacts: this one covers their \
@@ -311,7 +311,7 @@ public enum Register: String, Sendable, CaseIterable {
             prompt = "The user's \(register.rawValue) texts, newest first:\n" + examples.prefix(8).map { "- \($0)" }.joined(separator: "\n") + "\n"
             prompt += "Copy their style (casing, punctuation, shorthand) but never their typos: spell every word correctly.\n"
         }
-        prompt += "\nWrite this as one text message from the user to \(register == .professional ? "a professional contact (a recruiter)" : "a close friend"): \"\(request)\""
+        prompt += "\nWrite this as one text message from the user to \(register == .professional ? "a work contact" : "a close friend"): \"\(request)\""
         let r = try await model.complete(messages: [
             .system("You write one iMessage as the user. Match their texts exactly: casing, punctuation, spelling variants, slang, emoji habits and length. Don't add facts. Output only the message.\n\n"
                     + definitions + voiceSection(register, guide: guide)),
