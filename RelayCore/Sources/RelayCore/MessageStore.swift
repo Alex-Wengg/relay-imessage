@@ -224,7 +224,7 @@ public final class MessageStore: @unchecked Sendable {
 
     /// The newest text from someone else in each chat, newest first: the chat "reply to
     /// that" means.
-    public func latestIncoming(limit: Int = 2) throws -> [(conversationID: String, at: Date)] {
+    public func latestIncoming(limit: Int = 1) throws -> [(conversationID: String, at: Date)] {
         try queue.sync {
             try db.query("""
                 SELECT conversation_id, MAX(sent_at) AS t FROM messages WHERE is_from_me = 0

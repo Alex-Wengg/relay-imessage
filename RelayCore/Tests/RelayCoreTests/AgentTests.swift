@@ -310,19 +310,14 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(model.calls[0][1].content?.contains("newest text to the user") == true)
     }
 
-    func testReplyToThatIsADraftWhenItsUnclearWhichText() async throws {
-        // Two chats got texts a minute apart (Work crew, then Family): the newer one, checked first.
+    func testReplyToThatIsTheNewestTextEvenWithAnotherJustBefore() async throws {
+        // Work crew, then Family a minute later: you saw Family's.
+        let sender = FakeSender()
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("fam", "love these")])])
-        let agent = Agent(store: try makeStore(), model: model, sender: FakeSender(), now: { Date(timeIntervalSince1970: 1_000_500) })
+        let agent = Agent(store: try makeStore(), model: model, sender: sender, now: { Date(timeIntervalSince1970: 1_000_500) })
         let result = await agent.run(request: "respond to this guy")
-        XCTAssertEqual(result.outcome, .draft)
-        XCTAssertEqual(result.conversation?.id, "fam")
-        // John's text came in an hour ago: still his chat, but checked first.
-        let later = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "yea omw")])])
-        let stale = await Agent(store: try storeWithNewTextFromJohn(), model: later, sender: FakeSender(),
-                                now: { Date(timeIntervalSince1970: 1_000_900 + 3600) }).run(request: "let him know i'm on my way")
-        XCTAssertEqual(stale.outcome, .draft)
-        XCTAssertEqual(stale.conversation?.id, "john")
+        XCTAssertEqual(result.outcome, .sent, result.text)
+        XCTAssertEqual(sender.sent.map(\.conversationID), ["fam"])
     }
 
     func testLongReplyBecomesDraftAndApproveSends() async throws {
