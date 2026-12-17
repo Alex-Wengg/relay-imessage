@@ -121,10 +121,21 @@ final class AppModel: ObservableObject {
         reload()
     }
 
-    /// New texts in the sample chats, as a sync would bring them in.
-    func simulateSampleTexts(second: String) throws {
+    /// A made-up text from anyone, arriving now as a sync would bring it in.
+    func receiveMock(text: String, from sender: String, chat: String?) throws {
         guard let json = mockPayloads else { return }
-        try SampleChats.simulateNewTexts(json: json, store: store, mine: ownerHandle, second: second)
+        try SampleChats.receive(text: text, from: sender, chat: chat, json: json, store: store, mine: ownerHandle)
+        reload()
+    }
+
+    func mockScenario() throws -> [(delay: Double, message: [String: Any])] {
+        guard let json = mockPayloads else { return [] }
+        return try SampleChats.scenario(json: json)
+    }
+
+    func deliverMock(_ messages: [[String: Any]]) throws {
+        guard let json = mockPayloads else { return }
+        try SampleChats.deliver(messages, json: json, store: store, mine: ownerHandle)
         reload()
     }
 
@@ -292,7 +303,11 @@ struct SetupView: View {
                 LabeledContent("Messages", value: "\(model.stats.messages)")
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
             }
-            SampleSection()
+            Section {
+                NavigationLink("Mock messages") { MockView() }
+            } footer: {
+                Text("Made-up chats, and texts from anyone you like, to try Relay without texting anyone else.")
+            }
             Section {
                 Button("Run setup again") { model.onboarded = false }
                 NavigationLink("Diagnostics") { DiagnosticsView() }
@@ -408,39 +423,5 @@ struct ConversationView: View {
         .navigationTitle(conversation.name)
         .navigationBarTitleDisplayMode(.inline)
         .task { messages = (try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? [] }
-    }
-}
-
-/// Made-up chats (Mom, a work group, two Sams…) whose members are all you, so the
-/// assistant and the whole send path can be tried without texting anyone else.
-private struct SampleSection: View {
-    @EnvironmentObject var model: AppModel
-    @State private var second = ""
-    @State private var error: String?
-
-    var body: some View {
-        Section {
-            if model.hasSamples {
-                Text("Sample chats are on. Texts to them go to \(model.ownerHandle)\(second.isEmpty ? "" : " or \(second)").")
-                Button("Simulate new texts (Mom, Priya)") {
-                    do { try model.simulateSampleTexts(second: second) } catch { self.error = error.localizedDescription }
-                }
-                Button("Remove sample chats", role: .destructive) { model.removeSamples() }
-                if let error { Text(error).foregroundStyle(.orange) }
-            } else if model.ownerHandle.isEmpty {
-                Text("Finish setup first: sample chats send to your number.").foregroundStyle(.secondary)
-            } else {
-                TextField("Another address of yours (optional)", text: $second)
-                    .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                Button("Add sample chats") {
-                    do { try model.addSamples(second: second) } catch { self.error = error.localizedDescription }
-                }
-                if let error { Text(error).foregroundStyle(.orange) }
-            }
-        } header: {
-            Text("Try it safely")
-        } footer: {
-            Text("Adds 18 made-up chats (Mom, Work crew, two Sams, a family group in Chinese, an unsaved number…) through the same import as a real sync. Every member is you: anything Relay sends to them arrives on your own phone. Dana gets your other address, if you give one, to check that a new recipient doesn't bring up a new prompt.")
-        }
     }
 }

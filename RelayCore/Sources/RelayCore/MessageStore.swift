@@ -152,7 +152,7 @@ public final class MessageStore: @unchecked Sendable {
         Set([p.handle, p.name].compactMap { $0.flatMap(handleKey) })
     }
 
-    static func handleKey(_ s: String) -> String? {
+    public static func handleKey(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespaces)
         if t.contains("@"), !t.contains(" ") { return t.lowercased() }
         let digits = t.filter(\.isNumber)
