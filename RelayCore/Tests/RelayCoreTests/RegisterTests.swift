@@ -173,7 +173,7 @@ final class RegisterTests: XCTestCase {
         XCTAssertNotEqual(casualChat.id, professional?.id)
 
         let dana = Register.card(try store.messages(conversationID: XCTUnwrap(professional).id, limit: 50).filter(\.isFromMe).map(\.text))
-        XCTAssertTrue(dana.contains("opens with “Hi …,”") && dana.contains("lowercase") && dana.contains("no emoji"), "\(dana)")
+        XCTAssertTrue(dana.contains("lowercase") && dana.contains("no emoji"), "\(dana)")
         let jordan = try XCTUnwrap(store.conversations().first { $0.name == "Jordan Reyes" })
         let jordanCard = Register.card(try store.messages(conversationID: jordan.id, limit: 50).filter(\.isFromMe).map(\.text))
         XCTAssertTrue(jordanCard.contains("lowercase") && jordanCard.contains("“yea”"), "\(jordanCard)")

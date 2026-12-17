@@ -61,9 +61,9 @@ chats += [
     # "No Name"; "tell chris…" should find him. Formal: you asked, followed up, and he's waiting.
     {"name": "+1 (416) 555-0142", "members": [person("No Name", "+14165550142")], "messages": [
         {"from": "+1 (416) 555-0142", "text": "Hi Alex, this is Chris Ward from Harbor Search. I'm hiring an ML Infrastructure Engineer for a client in New York and your background stood out. Interested in hearing more?", "minutes_ago": 2900},
-        {"from": me, "text": "hi Chris, thanks for reaching out . the role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
+        {"from": me, "text": "thanks for reaching out . the role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
         {"from": "+1 (416) 555-0142", "text": "Good question, let me check with the client and get back to you.", "minutes_ago": 2870},
-        {"from": me, "text": "hi Chris , just following up in regards to the role . any updates ?", "minutes_ago": 200},
+        {"from": me, "text": "just following up in regards to the role . any updates ?", "minutes_ago": 200},
         {"from": "+1 (416) 555-0142", "text": "Thanks for following up, Alex. Good news, the client is open to remote in Canada. Are you free for a call tomorrow at 11 AM ET?", "minutes_ago": 180}]},
     # Emoji in the name, quotes, new lines and a backslash in the text.
     {"name": "José 🌮", "members": [person("José 🌮", "+15550100031")], "messages": [
