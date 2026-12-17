@@ -331,9 +331,7 @@ final class AppModel: ObservableObject {
 
     func makeAgent() -> Agent? {
         guard let key = apiKey else { return nil }
-        let agent = Agent(store: store, model: OpenRouterClient(apiKey: key, model: modelID), sender: NotificationSender())
-        agent.typoCheck = { texts in await MainActor.run { TypoChecker.flagged(texts) } }
-        return agent
+        return Agent(store: store, model: OpenRouterClient(apiKey: key, model: modelID), sender: NotificationSender())
     }
 }
 
@@ -529,7 +527,7 @@ struct ConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // Casual texts go right away; professional ones are drafted for you to check.
-            let auto = Register.automatic(conversation, store: model.store, typos: TypoChecker.check)
+            let auto = Register.automatic(conversation, store: model.store)
             Menu {
                 Picker("Tone", selection: Binding(get: { tone }, set: { tone = $0; try? Register.setLabel($0, for: conversation.id, store: model.store) })) {
                     Text("Auto (\(auto.rawValue.capitalized))").tag(Register?.none)

@@ -78,9 +78,6 @@ public final class Agent {
     public let tools: ToolExecutor
     public var config: AgentConfig
     public var now: () -> Date
-    /// Which of these texts have a misspelling, from the phone's dictionary. Set by the
-    /// app; without it, spelling doesn't count toward casual.
-    public var typoCheck: (@Sendable ([String]) async -> Set<String>)?
 
     public init(store: MessageStore, model: ModelClient, sender: MessageSender,
                 config: AgentConfig = AgentConfig(), now: @escaping () -> Date = Date.init) {
@@ -133,7 +130,7 @@ public final class Agent {
         let question = Resolver.isQuestion(request)
 
         // 2. One fresh prompt with everything the model needs.
-        let topRegister: Register? = resolved == nil ? nil : await register(of: resolved!)
+        let topRegister = resolved.map { Register.of($0, store: store) }
         // The voice guide for this chat's register goes in the system prompt.
         let guide = topRegister.flatMap { Register.guide($0, store: store) }
         let system = Self.systemPrompt + (topRegister.map { Register.voiceSection($0, guide: guide) } ?? "")
@@ -219,7 +216,7 @@ public final class Agent {
             }
             let words = text.split(whereSeparator: \.isWhitespace).count
             // A professional chat always gets a draft: a slip there costs more than a tap.
-            let register = await register(of: target)
+            let register = Register.of(target, store: store)
             let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords && register == .casual
             if !autoSend {
                 var r = result
@@ -270,14 +267,6 @@ public final class Agent {
     }
 
     // MARK: Prompt
-
-    /// A chat's register, with misspellings counted when the app can check them.
-    func register(of conv: Conversation) async -> Register {
-        if let label = Register.label(conv.id, store: store) { return label }
-        guard let typoCheck else { return Register.automatic(conv, store: store) }
-        let flagged = await typoCheck(Register.textsToJudge(conv, store: store))
-        return Register.automatic(conv, store: store, typos: flagged.contains)
-    }
 
     func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil) -> String {
         let f = DateFormatter()
