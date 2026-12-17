@@ -17,13 +17,19 @@ public enum Register: String, Sendable, CaseIterable {
     static let signOffs = ["thank you", "regards", "sincerely", "best wishes", "many thanks"]
     static let greetings = ["hi", "hello", "dear", "good morning", "good afternoon", "good evening"]
 
+    /// Whether a text has a misspelling, from the phone's dictionary (UITextChecker, in
+    /// the app; it only runs on the main thread, so the app checks and passes the answer).
+    public typealias TypoCheck = (String) -> Bool
+    public static let noTypos: TypoCheck = { _ in false }
+
     /// One text's score: +1 for each polite signal (a greeting, a sign-off, a capital
     /// and an ending mark, 8+ words, a polite phrase), -1 for each casual one (starts
-    /// lowercase, no ending mark, shorthand like "u" or "tmrw", emoji, "!!" or stretched
-    /// words like "sooo"). Spelling doesn't count either way: missing apostrophes are
-    /// common even in professional texts, and typos come from autocorrect, dictation and
-    /// typing on the move. A chat is judged by the median of its texts.
-    public static func score(_ text: String) -> Int {
+    /// lowercase, no ending mark, shorthand like "u" or "tmrw", a misspelling like "teh",
+    /// emoji, "!!" or stretched words like "sooo"). Misspellings only ever point to
+    /// casual: people don't fix typos for friends, but clean spelling proves nothing
+    /// (autocorrect, dictation). Missing apostrophes don't count: they're common in
+    /// professional texts too. A chat is judged by the median of its texts.
+    public static func score(_ text: String, hasTypo: Bool = false) -> Int {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return 0 }
         let tokens = Resolver.tokens(t)
@@ -43,9 +49,24 @@ public enum Register: String, Sendable, CaseIterable {
         if firstLetter?.isLowercase == true { s -= 1 }
         if let last, !endsWithMark, last.isLetter || last.isNumber { s -= 1 }
         if tokens.contains(where: { slang.contains($0) || $0.hasPrefix("haha") }) { s -= 1 }
+        if hasTypo { s -= 1 }
         if t.contains(where: StyleProfile.isEmoji) { s -= 1 }
         if t.contains("!!") || t.contains("??") || hasStretch(t) { s -= 1 }
         return s
+    }
+
+    /// Whether a word the dictionary flagged is a real misspelling for this purpose. Not:
+    /// names (capitalized mid-sentence), short words, words with digits or non-English
+    /// letters, shorthand and laughs (counted on their own), stretched words ("sooo"),
+    /// and contractions missing only the apostrophe ("dont", when "don't" is a guess).
+    public static func countsAsTypo(_ word: String, guesses: [String], startsSentence: Bool) -> Bool {
+        guard word.count >= 3, word.allSatisfy({ $0.isASCII && $0.isLetter }) else { return false }
+        if word.first?.isUppercase == true, !startsSentence { return false }
+        let lower = word.lowercased()
+        if slang.contains(lower) || lower.hasPrefix("haha") || hasStretch(lower) { return false }
+        let apostropheFixes = guesses.contains { $0.contains("'") || $0.contains("\u{2019}") }
+            && guesses.contains { $0.lowercased().filter { $0 != "'" && $0 != "\u{2019}" } == lower }
+        return !apostropheFixes
     }
 
     static func hasStretch(_ s: String) -> Bool {
@@ -71,10 +92,11 @@ public enum Register: String, Sendable, CaseIterable {
     /// What a chat's texts say: the user's own when there are 2 or more (professional
     /// from a median of +2), otherwise how the other side writes (from +3, a higher bar,
     /// since it's only a hint), otherwise the user's one text. Nil when there's nothing.
-    public static func detect(_ messages: [Message]) -> Register? {
+    public static func detect(_ messages: [Message], typos: TypoCheck = noTypos) -> Register? {
         let mine = texts(messages, fromMe: true), theirs = texts(messages, fromMe: false)
-        if mine.count >= 2 || (theirs.isEmpty && !mine.isEmpty) { return median(mine.map(score)) >= 2 ? .professional : .casual }
-        if !theirs.isEmpty { return median(theirs.map(score)) >= 3 ? .professional : .casual }
+        let scored = { (t: String) in score(t, hasTypo: typos(t)) }
+        if mine.count >= 2 || (theirs.isEmpty && !mine.isEmpty) { return median(mine.map(scored)) >= 2 ? .professional : .casual }
+        if !theirs.isEmpty { return median(theirs.map(scored)) >= 3 ? .professional : .casual }
         return nil
     }
 
@@ -89,14 +111,19 @@ public enum Register: String, Sendable, CaseIterable {
     /// its name ("Mom", "Grandpa Joe"), then its texts. A chat with nothing to go on is
     /// professional: a careful text to a friend is harmless, a careless one to a
     /// recruiter isn't.
-    public static func of(_ conv: Conversation, store: MessageStore) -> Register {
-        label(conv.id, store: store) ?? automatic(conv, store: store)
+    public static func of(_ conv: Conversation, store: MessageStore, typos: TypoCheck = noTypos) -> Register {
+        label(conv.id, store: store) ?? automatic(conv, store: store, typos: typos)
+    }
+
+    /// The texts a chat is judged by.
+    public static func textsToJudge(_ conv: Conversation, store: MessageStore) -> [String] {
+        ((try? store.messages(conversationID: conv.id, limit: 30)) ?? []).map(\.text)
     }
 
     /// What Relay would pick for a chat with no label.
-    public static func automatic(_ conv: Conversation, store: MessageStore) -> Register {
+    public static func automatic(_ conv: Conversation, store: MessageStore, typos: TypoCheck = noTypos) -> Register {
         if Resolver.tokens(conv.name).contains(where: familyWords.contains) { return .casual }
-        return detect((try? store.messages(conversationID: conv.id, limit: 30)) ?? []) ?? .professional
+        return detect((try? store.messages(conversationID: conv.id, limit: 30)) ?? [], typos: typos) ?? .professional
     }
 
     /// The label the user set for a chat, or nil for automatic.
@@ -134,14 +161,14 @@ public enum Register: String, Sendable, CaseIterable {
     /// texts score clearly casual, and the most clearly polite one. Only chats with 3
     /// or more of the user's texts and someone else in them count, and real chats come
     /// before sample ones.
-    public static func guess(store: MessageStore) -> (casual: Conversation?, professional: Conversation?) {
+    public static func guess(store: MessageStore, typos: TypoCheck = noTypos) -> (casual: Conversation?, professional: Conversation?) {
         struct Scored { var conv: Conversation; var median: Double; var mine: Int }
         var scored: [Scored] = []
         for c in (try? store.conversations(limit: 1000)) ?? [] where c.id != "setup-test" {
             let msgs = (try? store.messages(conversationID: c.id, limit: 50)) ?? []
             let mine = texts(msgs, fromMe: true)
             guard mine.count >= 3, msgs.contains(where: { !$0.isFromMe }) else { continue }
-            scored.append(Scored(conv: c, median: median(mine.map(score)), mine: mine.count))
+            scored.append(Scored(conv: c, median: median(mine.map { score($0, hasTypo: typos($0)) }), mine: mine.count))
         }
         func pick(_ fits: (Scored) -> Bool, _ better: (Scored, Scored) -> Bool) -> Conversation? {
             let real = scored.filter { !$0.conv.id.hasPrefix(SampleChats.prefix) }
@@ -162,7 +189,7 @@ public enum Register: String, Sendable, CaseIterable {
 
     /// A few words per habit, from the user's texts in one chat: "lowercase", "'yea'",
     /// "😂 often", or "opens with 'Hi …,'", "signs off 'Thanks'".
-    public static func card(_ texts: [String]) -> [String] {
+    public static func card(_ texts: [String], typos: TypoCheck = noTypos) -> [String] {
         var p = StyleProfile(scope: "")
         p.measure(texts)
         guard p.sampleCount > 0 else { return [] }
@@ -171,6 +198,8 @@ public enum Register: String, Sendable, CaseIterable {
         let greets = texts.filter { t in greetings.contains { (" " + Resolver.tokens(t).joined(separator: " ") + " ").hasPrefix(" \($0) ") } }.count
         if Double(greets) / n >= 0.25 { out.append("opens with “Hi …,”") }
         if p.lowercaseStartShare >= 0.6 { out.append("lowercase") } else if p.lowercaseStartShare <= 0.3 { out.append("Capitalized") }
+        let typoShare = Double(texts.filter(typos).count) / n
+        if typoShare >= 0.2 { out.append("typos left in") }
         if p.noEndPunctuationShare >= 0.6 { out.append("no end punctuation") }
         else if p.endPeriodShare >= 0.4 { out.append("ends with periods") }
         else if p.endExclaimShare >= 0.3 { out.append("lots of !") }

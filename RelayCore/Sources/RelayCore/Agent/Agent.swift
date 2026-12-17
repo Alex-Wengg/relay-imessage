@@ -78,6 +78,9 @@ public final class Agent {
     public let tools: ToolExecutor
     public var config: AgentConfig
     public var now: () -> Date
+    /// Which of these texts have a misspelling, from the phone's dictionary. Set by the
+    /// app; without it, spelling doesn't count toward casual.
+    public var typoCheck: (@Sendable ([String]) async -> Set<String>)?
 
     public init(store: MessageStore, model: ModelClient, sender: MessageSender,
                 config: AgentConfig = AgentConfig(), now: @escaping () -> Date = Date.init) {
@@ -130,7 +133,9 @@ public final class Agent {
         let question = Resolver.isQuestion(request)
 
         // 2. One fresh prompt with everything the model needs.
-        var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(prompt(request: request, resolution: resolution, question: question))]
+        let topRegister: Register? = resolved == nil ? nil : await register(of: resolved!)
+        var messages: [ChatMessage] = [.system(Self.systemPrompt),
+                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -211,7 +216,7 @@ public final class Agent {
             }
             let words = text.split(whereSeparator: \.isWhitespace).count
             // A professional chat always gets a draft: a slip there costs more than a tap.
-            let register = Register.of(target, store: store)
+            let register = await register(of: target)
             let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords && register == .casual
             if !autoSend {
                 var r = result
@@ -263,7 +268,15 @@ public final class Agent {
 
     // MARK: Prompt
 
-    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false) -> String {
+    /// A chat's register, with misspellings counted when the app can check them.
+    func register(of conv: Conversation) async -> Register {
+        if let label = Register.label(conv.id, store: store) { return label }
+        guard let typoCheck else { return Register.automatic(conv, store: store) }
+        let flagged = await typoCheck(Register.textsToJudge(conv, store: store))
+        return Register.automatic(conv, store: store, typos: flagged.contains)
+    }
+
+    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE MMM d, h:mm a"
@@ -273,7 +286,7 @@ public final class Agent {
         if resolution.confident, let top = resolution.top?.conversation {
             let history = (try? store.messages(conversationID: top.id, limit: config.historyCount)) ?? []
             let chatForStyle = (try? store.messages(conversationID: top.id, limit: 200)) ?? history
-            let register = Register.of(top, store: store)
+            let register = known ?? Register.of(top, store: store)
             let mineHere = chatForStyle.filter { $0.isFromMe && !$0.text.isEmpty }.count
             // Little history here: the voice comes from the chat the user picked for this
             // register (a friend's chat, a recruiter's), not from all their texts.

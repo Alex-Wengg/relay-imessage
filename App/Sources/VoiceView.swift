@@ -19,7 +19,7 @@ import SwiftUI
     func load(_ model: AppModel) {
         guard !loaded else { return }
         loaded = true
-        let guess = Register.guess(store: model.store)
+        let guess = Register.guess(store: model.store, typos: TypoChecker.check)
         set(.casual, Register.reference(.casual, store: model.store) ?? guess.casual, model)
         set(.professional, Register.reference(.professional, store: model.store) ?? guess.professional, model)
     }
@@ -29,7 +29,7 @@ import SwiftUI
     func set(_ r: Register, _ conv: Conversation?, _ model: AppModel) {
         if r == .casual { casual = conv } else { professional = conv }
         let mine = texts(r, model)
-        cards[r] = Register.card(mine)
+        cards[r] = Register.card(mine, typos: TypoChecker.check)
         counts[r] = mine.count
         previews = [:]
     }

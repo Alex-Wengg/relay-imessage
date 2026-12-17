@@ -20,13 +20,50 @@ final class RegisterTests: XCTestCase {
         }
     }
 
-    func testSpellingDoesntCountButRepliesNeverCopyTypos() {
+    func testMisspellingsPointToCasualButApostrophesDont() {
+        XCTAssertEqual(Register.score("Hi Dana, Thursday works.", hasTypo: true), Register.score("Hi Dana, Thursday works.") - 1)
         XCTAssertEqual(Register.score("Dont worry about it."), Register.score("Don't worry about it."),
                        "missing apostrophes are common in professional texts too")
-        XCTAssertEqual(Register.score("Hi Dana, sorry for teh delay. Thursday works for me."),
-                       Register.score("Hi Dana, sorry for the delay. Thursday works for me."), "a typo changes nothing")
-        XCTAssertLessThan(Register.score("See you tmrw."), Register.score("See you tomorrow."), "shorthand still reads casual")
-        XCTAssertTrue(Agent.systemPrompt.contains("but never their typos"), Agent.systemPrompt)
+        // Three polite texts: professional. The same texts with typos left in: casual.
+        let clean = ["Hi Dana, Thursday works.", "Hi Dana, thanks again.", "Hi Dana, see you then."]
+        let typod = ["Hi Dana, Thrusday works.", "Hi Dana, thnaks again.", "Hi Dana, see you tehn."]
+        XCTAssertEqual(Register.detect(clean.enumerated().map { msg("d", $1, mine: true, Double($0)) }), .professional)
+        let bad = Set(typod)
+        XCTAssertEqual(Register.detect(typod.enumerated().map { msg("d", $1, mine: true, Double($0)) }, typos: bad.contains), .casual)
+        XCTAssertTrue(Register.card(typod, typos: bad.contains).contains("typos left in"))
+        XCTAssertFalse(Register.card(clean, typos: bad.contains).contains("typos left in"))
+        XCTAssertTrue(Agent.systemPrompt.contains("but never their typos"))
+    }
+
+    func testWhatTheDictionaryFlagsThatCountsAsATypo() {
+        XCTAssertTrue(Register.countsAsTypo("teh", guesses: ["the", "ten"], startsSentence: false))
+        XCTAssertTrue(Register.countsAsTypo("Teh", guesses: ["The"], startsSentence: true), "a sentence's first word")
+        XCTAssertFalse(Register.countsAsTypo("dont", guesses: ["don't", "done"], startsSentence: false), "only the apostrophe is missing")
+        XCTAssertFalse(Register.countsAsTypo("im", guesses: ["I'm"], startsSentence: false))
+        XCTAssertFalse(Register.countsAsTypo("Okafor", guesses: [], startsSentence: false), "a name")
+        XCTAssertFalse(Register.countsAsTypo("tmrw", guesses: ["tomorrow"], startsSentence: false), "shorthand counts on its own")
+        XCTAssertFalse(Register.countsAsTypo("sooo", guesses: ["soon"], startsSentence: false), "stretched words count on their own")
+        XCTAssertFalse(Register.countsAsTypo("hahaha", guesses: [], startsSentence: false))
+        XCTAssertFalse(Register.countsAsTypo("café", guesses: [], startsSentence: false), "not English")
+        XCTAssertFalse(Register.countsAsTypo("4pm", guesses: [], startsSentence: false))
+    }
+
+    func testTyposInAChatMakeShortRepliesGoRightAway() async throws {
+        let store = try makeStore()
+        try store.importMessages(["Hi Dana, Thrusday works.", "Hi Dana, thnaks again.", "Hi Dana, see you tehn."].enumerated().map {
+            IncomingMessage(guid: "t\($0)", conversationID: "dana", conversationName: "Dana Whitfield", isFromMe: true,
+                            text: $1, date: Date(timeIntervalSince1970: 2_000_000 + Double($0)))
+        }, source: "test")
+        let clean = Agent(store: store, model: ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("dana", "Sent it.")])]), sender: FakeSender())
+        let r1 = await clean.run(request: "tell dana i sent it")
+        XCTAssertEqual(r1.outcome, .draft, "no dictionary: the texts read polite")
+
+        let sender = FakeSender()
+        let typoAware = Agent(store: store, model: ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("dana", "Sent it.")])]), sender: sender)
+        typoAware.typoCheck = { texts in Set(texts.filter { $0.contains("Thrusday") || $0.contains("thnaks") || $0.contains("tehn") }) }
+        let r2 = await typoAware.run(request: "tell dana i sent it")
+        XCTAssertEqual(r2.outcome, .sent, "typos left in: a casual chat")
+        XCTAssertEqual(sender.sent.count, 1)
     }
 
     func testDetect() {
