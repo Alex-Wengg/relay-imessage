@@ -7,7 +7,7 @@ import SwiftUI
 //   swift run relay-lab
 //
 // The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
-// `--snapshot out.png [--important] [--pick "Chat name"] [--reply "reply"] [--try "what to say"]... [--again]`
+// `--snapshot out.png [--important] [--pick "Chat name"] [--reply "reply"] [--try "what to say"]... [--again] [--reply-all]`
 // renders the window to a PNG without showing it.
 
 struct RelayLabApp: App {
@@ -47,6 +47,13 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
         lab.request = args[i + 1]
         await lab.runStart()
         if again, let t = lab.tries.first { await lab.again(t) }
+    }
+    if args.contains("--reply-all") {
+        await lab.replyAll()
+        for t in lab.tries.reversed() {
+            let to = lab.chats.first { $0.id == t.to }?.name ?? "?"
+            print("\(to) → \(t.result.outcome): \((t.result.message ?? t.result.text).replacingOccurrences(of: "\n", with: " / "))")
+        }
     }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
     if args.contains("--usage"), let r = lab.tries.first?.result {

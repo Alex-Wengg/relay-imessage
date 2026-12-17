@@ -10,8 +10,6 @@ public enum MockPayloads {
         public let firstImport: [[String: Any]]
         /// Each runs `atMinutes` after the first import.
         public let laterSyncs: [(label: String, atMinutes: Double, messages: [[String: Any]])]
-        /// New texts arriving one by one, each `delay_s` seconds after the start.
-        public var scenario: (label: String, messages: [[String: Any]]) = ("", [])
     }
 
     public static func load(_ data: Data) throws -> File {
@@ -21,13 +19,9 @@ public enum MockPayloads {
               let later = o["later_syncs"] as? [[String: Any]] else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        var file = File(ownerName: owner["name"] ?? "", ownerNumber: owner["number"] ?? "", firstImport: first,
+        return File(ownerName: owner["name"] ?? "", ownerNumber: owner["number"] ?? "", firstImport: first,
                         laterSyncs: later.map { ($0["label"] as? String ?? "", ($0["at_minutes"] as? NSNumber)?.doubleValue ?? 0,
                                                  $0["messages"] as? [[String: Any]] ?? []) })
-        if let s = o["scenario"] as? [String: Any] {
-            file.scenario = (s["label"] as? String ?? "", s["messages"] as? [[String: Any]] ?? [])
-        }
-        return file
     }
 
     /// The payload text for these messages, dated relative to `now`. `mapHandle`

@@ -80,12 +80,6 @@ final class Lab: ObservableObject {
         }
     }
 
-    func newTextsArrive() {
-        guard let store else { return }
-        do { try MockChats.newTextsArrive(store: store) } catch { self.error = error.localizedDescription }
-        reload()
-    }
-
     /// The chats in the list's order: newest text first, or the curated order (any chat
     /// not in it, like a new contact, goes after, newest first).
     var listed: [Conversation] {
@@ -137,9 +131,30 @@ final class Lab: ObservableObject {
 
     private func run(_ request: String, kind: Try.Kind, to: String?) async {
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let store, let recorder, let shortcut, busy == nil else { return }
+        guard !text.isEmpty, busy == nil else { return }
         busy = "Running \"\(text)\"…"
         defer { busy = nil }
+        await attempt(text, kind: kind, to: to)
+    }
+
+    /// The chats whose newest text is from them: what "Reply to all" answers.
+    var waiting: [Conversation] {
+        listed.filter { (try? store?.messages(conversationID: $0.id, limit: 1))??.last?.isFromMe == false }
+    }
+
+    /// "reply" in every chat waiting on you, one after another, top of the list first.
+    func replyAll() async {
+        guard busy == nil else { return }
+        let chats = waiting
+        defer { busy = nil }
+        for (i, c) in chats.enumerated() {
+            busy = "Replying \(i + 1) of \(chats.count): \(c.name)…"
+            await attempt(Self.replyDefault, kind: .reply, to: c.id)
+        }
+    }
+
+    private func attempt(_ text: String, kind: Try.Kind, to: String?) async {
+        guard let store, let recorder, let shortcut else { return }
         recorder.clear()
         let before = outboxIDs()
         let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text, to: chats.first { $0.id == to })

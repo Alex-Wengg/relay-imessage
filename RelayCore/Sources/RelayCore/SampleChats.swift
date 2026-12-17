@@ -29,29 +29,6 @@ public enum SampleChats {
         return Set(msgs.map(\.conversationID)).count
     }
 
-    /// The scenario's texts (see Fixtures/mock_payloads.json), in order, with when each arrives.
-    public static func scenario(json: Data) throws -> [(delay: Double, message: [String: Any])] {
-        try MockPayloads.load(json).scenario.messages
-            .map { ((($0["delay_s"] as? NSNumber)?.doubleValue ?? 0), $0) }
-            .sorted { $0.0 < $1.0 }
-    }
-
-    /// Texts arriving now, through the same parsing and import as a sync. Several at once
-    /// keep their order, a second apart.
-    @discardableResult
-    public static func deliver(_ messages: [[String: Any]], json: Data, store: MessageStore, mine: String, second: String? = nil,
-                               now: Date = Date()) throws -> ImportResult {
-        let file = try MockPayloads.load(json)
-        let n = messages.count
-        let timed = messages.enumerated().map { i, m -> [String: Any] in
-            var m = m
-            m["minutes_ago"] = Double(n - 1 - i) / 60
-            return m
-        }
-        let text = MockPayloads.render(timed, now: now, mapHandle: map(mine: mine, second: second))
-        return try store.importMessages(parse(text, file: file, mine: mine), source: "sample")
-    }
-
     public static func remove(store: MessageStore) throws {
         try store.removeConversations(prefix: prefix)
         try restoreVoices(store: store)

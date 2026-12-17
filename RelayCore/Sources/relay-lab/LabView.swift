@@ -40,7 +40,8 @@ struct LabView: View {
                 Text(busy).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Button("Reset chats") { Task { await lab.reset() } }
-            Button("10 people text you") { lab.newTextsArrive() }
+            Button("Reply to all") { Task { await lab.replyAll() } }
+                .disabled(lab.waiting.isEmpty)
         }
         .disabled(lab.busy != nil)
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -216,7 +217,7 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Pick a chat on the left: Relay writes to it. Reply to a text answers its newest text (10 people text you brings in new ones); Start a text sends what you type. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Pick a chat on the left: Relay writes to it. Reply to a text answers its newest text; Reply to all does that in every chat waiting on you. Start a text sends what you type. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }

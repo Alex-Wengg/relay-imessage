@@ -19,33 +19,12 @@ final class SampleChatsTests: XCTestCase {
         XCTAssertEqual(obj["to"] as? [String], ["+16475550123"])
     }
 
-    func testScenarioTenPeopleTextYou() throws {
-        let store = try MessageStore.inMemory()
-        let json = try Data(contentsOf: fixture)
-        try SampleChats.install(json: json, store: store, mine: "+16475550123")
-        let before = try store.stats().messages
-        let steps = try SampleChats.scenario(json: json)
-        XCTAssertGreaterThanOrEqual(Set(steps.map { $0.message["from"] as? String }).count, 10)
-        for s in steps { try SampleChats.deliver([s.message], json: json, store: store, mine: "+16475550123") }
-        XCTAssertEqual(try store.stats().messages, before + steps.count)
-        XCTAssertNotNil(try store.conversations().first { $0.name == "Leah Park" })
-        // Every chat can still be texted: no member without a number.
-        XCTAssertFalse(try store.conversations().flatMap(\.participants).contains { $0.handle == nil })
-        // All at once gives the same texts, in order.
-        let again = try MessageStore.inMemory()
-        try SampleChats.install(json: json, store: again, mine: "+16475550123")
-        try SampleChats.deliver(steps.map(\.message), json: json, store: again, mine: "+16475550123")
-        let mom = try XCTUnwrap(again.conversations().first { $0.name == "Mom" })
-        XCTAssertEqual(try again.messages(conversationID: mom.id, limit: 1).first?.text, "call me back when you can")
-    }
-
     func testSampleTextsNeverMoveTheSyncAndComeOutCleanly() throws {
         let store = try MessageStore.inMemory()
         let real = IncomingMessage(guid: "r1", conversationID: "c", isFromMe: false, text: "hi", date: Date().addingTimeInterval(-86_400))
         try store.importMessages([real], source: "shortcut")
         let json = try Data(contentsOf: fixture)
         try SampleChats.install(json: json, store: store, mine: "+16475550123")
-        try SampleChats.deliver(SampleChats.scenario(json: json).map(\.message), json: json, store: store, mine: "+16475550123")
         XCTAssertEqual(try XCTUnwrap(store.syncCursor()).timeIntervalSince1970, real.date.timeIntervalSince1970, accuracy: 0.001,
                        "made-up messages never make the sync skip real ones")
         try SampleChats.remove(store: store)

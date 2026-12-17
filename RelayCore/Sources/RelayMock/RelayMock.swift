@@ -82,12 +82,6 @@ public enum MockChats {
         return (store, picks)
     }
 
-    /// The scenario's new texts, all at once: ten people text you.
-    public static func newTextsArrive(store: MessageStore) throws {
-        let json = try Data(contentsOf: URL(fileURLWithPath: path))
-        try SampleChats.deliver(SampleChats.scenario(json: json).map(\.message), json: json, store: store, mine: owner)
-    }
-
     /// Words the Mac's copy of Apple's spelling dictionary knows, standing in for the iPhone's.
     public static func knows(_ w: String) -> Bool {
         #if canImport(AppKit)
