@@ -67,8 +67,8 @@ import SwiftUI
         let casualTexts = texts(.casual, model), proTexts = texts(.professional, model)
         let picked: [Register: String] = [.casual: casual?.id, .professional: professional?.id].compactMapValues { $0 }
         do {
-            async let cg = Self.guide(.casual, casualTexts, client)
-            async let pg = Self.guide(.professional, proTexts, client)
+            async let cg = Self.guide(.casual, casualTexts, Self.names(casual), client)
+            async let pg = Self.guide(.professional, proTexts, Self.names(professional), client)
             let written: [Register: String?] = try await [.casual: cg, .professional: pg]
             for (r, text) in written {
                 // Skip a guide for a chat the user changed away from while it was being written.
@@ -85,8 +85,14 @@ import SwiftUI
         }
     }
 
-    nonisolated static func guide(_ r: Register, _ texts: [String], _ client: ModelClient) async throws -> String? {
-        texts.isEmpty ? nil : try await Register.writeGuide(register: r, examples: texts, model: client)
+    nonisolated static func guide(_ r: Register, _ texts: [String], _ names: [String], _ client: ModelClient) async throws -> String? {
+        texts.isEmpty ? nil : try await Register.writeGuide(register: r, examples: texts, names: names, model: client)
+    }
+
+    /// A chat's name and its people's names, kept out of the guide's samples.
+    static func names(_ conv: Conversation?) -> [String] {
+        guard let conv else { return [] }
+        return [conv.name] + conv.participants.compactMap(\.name)
     }
 }
 

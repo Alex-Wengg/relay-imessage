@@ -306,9 +306,10 @@ if only == "voice" {
         guard let conv else { print("\(r.rawValue): no pick"); continue }
         let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
         let t0 = Date()
-        let guide = try await Register.writeGuide(register: r, examples: Array(mine), model: client)
+        let guide = try await Register.writeGuide(register: r, examples: Array(mine), names: [conv.name] + conv.participants.compactMap(\.name), model: client)
         let ms = Date().timeIntervalSince(t0) * 1000
-        let leaked = names.filter { guide.lowercased().contains($0) }
+        let guideWords = Set(guide.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let leaked = names.filter(guideWords.contains)
         print("\n\(r.rawValue): \(conv.name), \(mine.count) of the user's texts, guide in \(Int(ms)) ms\(leaked.isEmpty ? "" : "   LEAKED NAMES: \(leaked.sorted())")")
         print(guide)
         let text = try await Register.preview("running 10 min late", register: r, examples: Array(mine), guide: guide, model: client)

@@ -74,13 +74,36 @@ final class RegisterTests: XCTestCase {
     }
 
     func testTheAIWritesAVoiceGuideFromThePickedChat() async throws {
-        let model = ScriptedModel([ModelResponse(text: "Here's the guide:\n- lowercase, no end punctuation\n• says \"ppl\" and \"lmao\"\n", toolCalls: [])])
-        let guide = try await Register.writeGuide(register: .casual, examples: ["ppl r wild lmao", "omw"], model: model)
-        XCTAssertEqual(guide, "- lowercase, no end punctuation\n- says \"ppl\" and \"lmao\"", "only the guide's lines are kept")
+        let reply = "Here's the profile:\n### 1. Hard rules (casual):\n- lowercase, no end punctuation\n## Signature phrases\n• says \"ppl\" and \"lmao\"\n**Never:**\n- no 🙏\nHope this helps!"
+        let model = ScriptedModel([ModelResponse(text: reply, toolCalls: [])])
+        let examples = ["ppl r wild lmao", "omw", "yo Jordan u coming", "ppl r wild lmao", "a b c d e f g h i j k l m n o p q r s t u v w x y z aa bb cc dd ee"]
+        let guide = try await Register.writeGuide(register: .casual, examples: examples, names: ["Jordan Reyes"], model: model)
+        XCTAssertEqual(guide, """
+            Hard rules:
+            - lowercase, no end punctuation
+            Signature phrases:
+            - says "ppl" and "lmao"
+            Never:
+            - no 🙏
+            Samples (their own texts, for rhythm and wording, not facts):
+            - ppl r wild lmao
+            - yo [name] u coming
+            """, "the headings and lines, then verbatim samples: no repeats, no one-word or very long texts, names hidden")
         let sent = model.calls[0]
         XCTAssertTrue(sent[0].content!.contains("Describe habits, not content"))
+        XCTAssertTrue(sent[0].content!.contains("Never: what would sound fake from them"))
         XCTAssertTrue(sent[1].content!.contains("- ppl r wild lmao"))
         XCTAssertTrue(sent[1].content!.contains("a friend"))
+    }
+
+    func testGuideCleanupTakesTheFormatsTheModelUses() {
+        XCTAssertEqual(Register.cleanGuide("**Hard rules**\n- lowercase\n\n**Never**\n- no emoji"), "Hard rules:\n- lowercase\nNever:\n- no emoji")
+        XCTAssertEqual(Register.cleanGuide("Hard rules:\n1. lowercase\n2) no periods\n– short\n3. Never use emoji"),
+                       "Hard rules:\n- lowercase\n- no periods\n- short\n- Never use emoji", "a numbered line starting \"Never\" isn't a heading")
+        XCTAssertEqual(Register.cleanGuide("lowercase, no periods.\nShort texts."), "lowercase, no periods.\nShort texts.",
+                       "an unknown format is kept, not dropped")
+        XCTAssertEqual(Register.hideNames("- Opens with \"Hi Dana,\" then the point", names: ["Dana Whitfield"]),
+                       "- Opens with \"Hi [name],\" then the point")
     }
 
     func testAGuideCountsOnlyForTheChatItWasWrittenFrom() throws {

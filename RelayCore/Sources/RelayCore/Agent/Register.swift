@@ -252,34 +252,106 @@ public enum Register: String, Sendable, CaseIterable {
         try store.setState(guideSourceKey(r), text == nil ? nil : conversationID)
     }
 
-    /// The model writes the guide from up to 20 of the user's texts in the picked chat.
-    public static func writeGuide(register: Register, examples: [String], model: ModelClient) async throws -> String {
+    /// The model writes the guide from up to 20 of the user's texts in the picked chat:
+    /// hard rules, signature phrases and a never list. Then 4 of those texts verbatim,
+    /// picked by code (the model can't invent them), with the chat's names replaced by
+    /// "[name]" so "Hi Dana" doesn't turn up in a text to someone else. `names` are the
+    /// chat's name and its people's names.
+    public static func writeGuide(register: Register, examples: [String], names: [String] = [],
+                                  model: ModelClient) async throws -> String {
         let who = register == .casual ? "a friend or family member" : "a professional contact, like a recruiter or a client"
         let texts = examples.prefix(guideTextLimit).map { "- \($0)" }.joined(separator: "\n")
         let r = try await model.complete(messages: [
             .system(guideSystemPrompt(register)),
             .user("The user's texts to \(who), newest first:\n\(texts)"),
         ], tools: [])
-        return cleanGuide(r.text ?? "")
+        var guide = hideNames(cleanGuide(r.text ?? ""), names: names)
+        let picked = samples(Array(examples.prefix(guideTextLimit)), names: names)
+        if !picked.isEmpty {
+            guide += "\nSamples (their own texts, for rhythm and wording, not facts):\n" + picked.map { "- \($0)" }.joined(separator: "\n")
+        }
+        return guide
     }
+
+    static let guideHeadings = ["Hard rules:", "Signature phrases:", "Never:"]
 
     static func guideSystemPrompt(_ r: Register) -> String {
         """
-        You write a short guide so another writer can text exactly like this person in their \(r.rawValue) chats. \
-        Write 4 to 7 lines, each starting with "- ". Cover only what the texts show: capitalization, ending \
-        punctuation, greetings and sign-offs, the slang and short forms they use (quote them), emoji and laughs, \
-        how long their texts are, and their tone. Describe habits, not content: no names, places, plans or other \
-        facts from the texts. Typos aren't habits: leave them out. Output only the lines.
+        You write a short profile so another writer can text exactly like this person in their \(r.rawValue) \
+        chats, and not like a polite AI. Use these three headings, each followed by 2 to 5 lines starting with "- ":
+        Hard rules: capitalization; end punctuation (do they drop the period on one-sentence texts?); \
+        apostrophes (don't vs dont, I'll vs ill); "!" as a softener, or never; which emoji, or none; one \
+        message or bursts of short texts; typical length in words.
+        Signature phrases: how they say hi, yes or ok, thanks and bye; their usual acknowledgment ("sounds \
+        good", "got it", "bet"); filler words and softeners they reach for ("honestly", "happy to", "let me \
+        know"). Quote them exactly.
+        Never: what would sound fake from them: greetings, sign-offs, emoji, "!" or phrases they don't use \
+        (e.g. no 🙏, no "Best,"), and whether they're warm and chatty or crisp and minimal, so a reply \
+        doesn't drift.
+        Only what the texts show. Describe habits, not content: no names, places, plans or other facts from \
+        the texts. Typos aren't habits: leave them out. Output only the three headings and their lines.
 
         \(definitions)
         """
     }
 
+    /// The headings and their lines, as "- " bullets; a preamble or closing remark the
+    /// model added is dropped. In a format this doesn't recognize, the text as it came.
     static func cleanGuide(_ s: String) -> String {
         let lines = s.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let bullets = lines.filter { $0.hasPrefix("-") || $0.hasPrefix("•") }
-            .map { "- " + $0.dropFirst().trimmingCharacters(in: .whitespaces) }
-        return (bullets.isEmpty ? lines : bullets).prefix(8).joined(separator: "\n")
+        var out: [String] = []
+        for line in lines {
+            if let h = heading(line) { out.append(h) } else if let body = bulletBody(line) { out.append("- " + body) }
+        }
+        guard out.contains(where: { $0.hasPrefix("- ") }) else { return lines.prefix(20).joined(separator: "\n") }
+        return out.prefix(20).joined(separator: "\n")
+    }
+
+    /// "**Hard rules**", "### 1. Hard rules", "Hard rules (casual):"; not "3. Never use emoji".
+    static func heading(_ line: String) -> String? {
+        let plain = line.filter { !"*#_".contains($0) }.lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "0123456789.) "))
+        for h in guideHeadings {
+            let name = h.lowercased().dropLast()
+            guard plain.hasPrefix(name) else { continue }
+            let rest = plain.dropFirst(name.count).trimmingCharacters(in: .whitespaces)
+            if rest.isEmpty || rest == ":" || (rest.hasPrefix("(") && (rest.hasSuffix(")") || rest.hasSuffix("):"))) { return h }
+        }
+        return nil
+    }
+
+    /// The text of a "- ", "• ", "* ", "– ", "1. " or "1) " line.
+    static func bulletBody(_ line: String) -> String? {
+        for m in ["- ", "• ", "* ", "– ", "— ", "· "] where line.hasPrefix(m) {
+            return line.dropFirst(m.count).trimmingCharacters(in: .whitespaces)
+        }
+        if let r = line.range(of: #"^\d{1,2}[.)]\s+"#, options: .regularExpression) { return String(line[r.upperBound...]) }
+        return nil
+    }
+
+    /// The chat's names, as whole words, replaced by "[name]".
+    static func hideNames(_ text: String, names: [String]) -> String {
+        let words = Set(names.flatMap { $0.split(whereSeparator: { !$0.isLetter }) }
+            .filter { $0.count >= 2 && $0.first?.isUppercase == true }.map(String.init))
+        var out = text
+        for w in words {
+            out = out.replacingOccurrences(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\b", with: "[name]",
+                                           options: [.regularExpression, .caseInsensitive])
+        }
+        return out
+    }
+
+    /// Up to 4 of the user's texts, newest first, verbatim: distinct, 2 to 30 words, with
+    /// the chat's names replaced by "[name]".
+    static func samples(_ texts: [String], names: [String], count: Int = 4) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for t in texts {
+            let words = t.split(whereSeparator: \.isWhitespace).count
+            guard (2...30).contains(words), seen.insert(t.lowercased()).inserted else { continue }
+            out.append(hideNames(t, names: names))
+            if out.count == count { break }
+        }
+        return out
     }
 
     /// The system prompt for writing as the user in one register: the guide, when
