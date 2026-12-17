@@ -7,7 +7,7 @@ import SwiftUI
 //   swift run relay-lab
 //
 // The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
-// `--snapshot out.png [--try "request" [--again]] [--eval core|phone]` renders the window to a PNG
+// `--snapshot out.png [--important] [--try "request" [--again]] [--eval core|phone]` renders the window to a PNG
 // without showing it.
 
 struct RelayLabApp: App {
@@ -30,10 +30,11 @@ struct RelayLabApp: App {
 }
 
 @MainActor
-func snapshot(to path: String, request: String?, again: Bool, eval: String?) async {
+func snapshot(to path: String, request: String?, again: Bool, important: Bool, eval: String?) async {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let lab = Lab()
     await lab.reset()
+    if important { lab.sort = .important }
     if let request {
         lab.request = request
         await lab.run()
@@ -65,7 +66,7 @@ if let out = value(after: "--snapshot") {
     // AppKit's own run loop, so the main actor's work runs on the main thread.
     DispatchQueue.main.async {
         Task { @MainActor in
-            await snapshot(to: out, request: value(after: "--try"), again: args.contains("--again"), eval: value(after: "--eval"))
+            await snapshot(to: out, request: value(after: "--try"), again: args.contains("--again"), important: args.contains("--important"), eval: value(after: "--eval"))
             exit(0)
         }
     }

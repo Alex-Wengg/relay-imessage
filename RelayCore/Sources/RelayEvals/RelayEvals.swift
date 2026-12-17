@@ -83,6 +83,24 @@ public final class PromptRecorder: ModelClient {
 // MARK: The mock chats
 
 public enum MockChats {
+    /// The mock chats in order of what they test: the core six first, then the special
+    /// cases. The lab's "Important" list.
+    public static let important: [(name: String, why: String)] = [
+        ("Mom", "Core 1, 2 · your casual voice"),
+        ("Dana Whitfield", "Core 1, 4 · your professional voice"),
+        ("Jordan Reyes", "Core 3 · a long casual text"),
+        ("Jonathan Smith", "Core 5 · “johnny” is Jonathan"),
+        ("Tia Brooks", "Core 6 · heavy emoji"),
+        ("Sam Lee", "Two Sams · the one you text most"),
+        ("Sam Ortiz", "Two Sams · texts you after new texts"),
+        ("Work crew", "Group · Priya is only here"),
+        ("Brunch club", "Group · “tell tia brunch…” isn't for it"),
+        ("Grandpa Joe", "A relationship word and a name"),
+        ("+1 (416) 555-0142", "Not in Contacts · “marco”"),
+        ("Coach Ray", "None of your texts"),
+        ("José 🌮", "Emoji in the name · “jose”"),
+    ]
+
     /// The number every mock member's texts go to, as on a phone: every member is you.
     public static let owner = "+16475550123"
     public static let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

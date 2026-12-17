@@ -19,8 +19,10 @@ struct Try: Identifiable {
 @MainActor
 final class Lab: ObservableObject {
     enum Tab: String, CaseIterable { case tryIt = "Try", evals = "Evals" }
+    enum Sort: String, CaseIterable { case newest = "Newest", important = "Important" }
 
     @Published var chats: [Conversation] = []
+    @Published var sort = Sort.newest
     @Published var selected: String?
     @Published var messages: [Message] = []
     @Published var picks = ""
@@ -74,6 +76,20 @@ final class Lab: ObservableObject {
         guard let store else { return }
         do { try MockChats.newTextsArrive(store: store) } catch { self.error = error.localizedDescription }
         reload()
+    }
+
+    /// The chats in the list's order: newest text first, or the curated order (any chat
+    /// not in it, like a new contact, goes after, newest first).
+    var listed: [Conversation] {
+        guard sort == .important else { return chats }
+        let rank = Dictionary(MockChats.important.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a })
+        return chats.enumerated().sorted { a, b in
+            (rank[a.element.name] ?? Int.max, a.offset) < (rank[b.element.name] ?? Int.max, b.offset)
+        }.map(\.element)
+    }
+
+    func why(_ c: Conversation) -> String? {
+        sort == .important ? MockChats.important.first { $0.name == c.name }?.why : nil
     }
 
     func select(_ id: String?) {

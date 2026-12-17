@@ -63,9 +63,21 @@ struct ChatList: View {
     @EnvironmentObject var lab: Lab
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Sort", selection: $lab.sort) {
+                ForEach(Lab.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(8)
+            Divider()
+            list
+        }
+    }
+
+    private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(lab.chats) { c in
+                ForEach(lab.listed) { c in
                     Button { lab.select(c.id) } label: { row(c) }
                         .buttonStyle(.plain)
                         .background(lab.selected == c.id ? Color.accentColor.opacity(0.15) : .clear)
@@ -82,6 +94,7 @@ struct ChatList: View {
                 if c.isGroup { Image(systemName: "person.3").font(.caption2).foregroundStyle(.secondary) }
                 Spacer()
             }
+            if let why = lab.why(c) { Text(why).font(.caption).foregroundStyle(Color.accentColor).lineLimit(1) }
             Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
