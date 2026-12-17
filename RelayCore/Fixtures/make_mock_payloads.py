@@ -132,7 +132,7 @@ later = [
 ]
 
 # "10 people text you": new texts arriving one by one, `delay_s` seconds after the start,
-# for the app's Mock messages screen. Chats are the ones above, plus someone new.
+# for the whole-phone eval. Chats are the ones above, plus someone new.
 busy = [
     (0, "Mom", "Mom", "are you still coming sunday?"),
     (4, "Jordan Reyes", "Jordan Reyes", "yo you around? need a belay partner tmrw"),

@@ -12,9 +12,6 @@ struct RelayApp: App {
             RootView()
                 .environmentObject(model)
                 .onOpenURL { model.handle(url: $0) }
-                #if DEBUG
-                .task { model.runLaunchMock() }
-                #endif
         }
     }
 }
@@ -88,6 +85,11 @@ final class AppModel: ObservableObject {
     @Published var backgroundTest = BackgroundTest.idle
 
     init() {
+        // Made-up chats from an older build's Mock messages screen: take them out, and give
+        // back the voice picks they borrowed.
+        if (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) == true {
+            try? SampleChats.remove(store: store)
+        }
         reload()
         NotificationCenter.default.addObserver(forName: .relayStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
@@ -129,89 +131,6 @@ final class AppModel: ObservableObject {
     }
 
     var shortcutFile: URL? { Bundle.main.url(forResource: Self.shortcutName, withExtension: "shortcut") }
-
-    var hasSamples: Bool { (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) ?? false }
-
-    var mockPayloads: Data? {
-        Bundle.main.url(forResource: "mock_payloads", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
-    }
-
-    /// Adds the made-up chats, every member being you: try Relay without texting anyone.
-    func addSamples(second: String) throws {
-        guard let json = mockPayloads else { return }
-        try SampleChats.install(json: json, store: store, mine: ownerHandle, second: second)
-        try SampleChats.useVoices(store: store, knows: PhoneDictionary.check)
-        relayLog.notice("sample chats added")
-        reload()
-        Task { await writeMissingGuides() }
-    }
-
-    /// The AI writes the guide for each voice pick that has none yet, in the background.
-    func writeMissingGuides() async {
-        guard let client = makeModelClient() else { return }
-        await withTaskGroup(of: Void.self) { group in
-            for r in Register.allCases {
-                guard let conv = Register.reference(r, store: store), Register.guide(r, store: store) == nil else { continue }
-                let texts = VoicePicks.texts(conv, store)
-                group.addTask { @MainActor in
-                    guard let text = try? await VoicePicks.guide(r, texts, VoicePicks.names(conv), client),
-                          Register.reference(r, store: self.store)?.id == conv.id else { return }
-                    try? Register.setGuide(text, for: r, from: conv.id, store: self.store)
-                }
-            }
-        }
-    }
-
-    /// A made-up text from anyone, arriving now as a sync would bring it in.
-    func receiveMock(text: String, from sender: String, chat: String?) throws {
-        guard let json = mockPayloads else { return }
-        try SampleChats.receive(text: text, from: sender, chat: chat, json: json, store: store, mine: ownerHandle)
-        reload()
-    }
-
-    #if DEBUG
-    /// Mock data from a Mac, for testing: launch Relay with `-relayMock reset` (fresh mock
-    /// chats plus the whole scenario), `-relayMock add` (mock chats only) or `-relayMock remove`:
-    ///   xcrun devicectl device process launch --device <id> --terminate-existing dev.alexwengg.relay -relayMock reset
-    func runLaunchMock() {
-        let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: "-relayMock"), i + 1 < args.count, !ownerHandle.isEmpty else { return }
-        let second = UserDefaults.standard.string(forKey: "relay.sampleSecond") ?? ""
-        do {
-            switch args[i + 1] {
-            case "remove":
-                removeSamples()
-            case "add":
-                if !hasSamples { try addSamples(second: second) }
-            case "reset":
-                removeSamples()
-                try addSamples(second: second)
-                try deliverMock(mockScenario().map(\.message))
-            default:
-                return
-            }
-            relayLog.notice("launch mock: \(args[i + 1], privacy: .public)")
-        } catch {
-            relayLog.error("launch mock failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-    #endif
-
-    func mockScenario() throws -> [(delay: Double, message: [String: Any])] {
-        guard let json = mockPayloads else { return [] }
-        return try SampleChats.scenario(json: json)
-    }
-
-    func deliverMock(_ messages: [[String: Any]]) throws {
-        guard let json = mockPayloads else { return }
-        try SampleChats.deliver(messages, json: json, store: store, mine: ownerHandle)
-        reload()
-    }
-
-    func removeSamples() {
-        try? SampleChats.remove(store: store)
-        reload()
-    }
 
     /// Runs the shortcut in the Shortcuts app, which comes back to Relay when it's done.
     /// Used for the first import, so the one-time "Allow" prompts are seen.
@@ -424,11 +343,6 @@ struct SetupView: View {
                 Text("A chat where you text casually and one where you're professional. Casual texts go right away; professional ones wait for you.")
             }
             Section {
-                NavigationLink("Mock messages") { MockView() }
-            } footer: {
-                Text("Made-up chats, and texts from anyone you like, to try Relay without texting anyone else.")
-            }
-            Section {
                 Button("Run setup again") { model.onboarded = false }
                 NavigationLink("Diagnostics") { DiagnosticsView() }
             }
@@ -505,10 +419,6 @@ struct ChatsView: View {
                     HStack {
                         Text(c.name.isEmpty ? c.id : c.name).font(.headline)
                         if c.isGroup { Image(systemName: "person.3").font(.caption) }
-                        if c.id.hasPrefix(SampleChats.prefix) {
-                            Text("Sample").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.yellow.opacity(0.25), in: .capsule)
-                        }
                         Spacer()
                         Text("\(c.messageCount)").font(.caption).foregroundStyle(.secondary)
                     }

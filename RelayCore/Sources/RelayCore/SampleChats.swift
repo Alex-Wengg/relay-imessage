@@ -1,9 +1,10 @@
 import Foundation
 
-/// Made-up chats for trying Relay on the phone without texting anyone: the mock syncs
-/// in Fixtures/mock_payloads.json, run through the same parsing and import as a real
-/// sync, with every number replaced by one of the user's own. Their IDs start with
-/// "sample:", so they never move the sync cursor and come out cleanly.
+/// The made-up chats the evals run on: the mock syncs in Fixtures/mock_payloads.json, run
+/// through the same parsing and import as a real sync, with every number replaced by one
+/// of the user's own. Their IDs start with "sample:", so they never move the sync cursor
+/// and come out cleanly (`remove`, which the app runs on a phone an older build left
+/// them on).
 public enum SampleChats {
     public static let prefix = "sample:"
 
@@ -26,30 +27,6 @@ public enum SampleChats {
         let msgs = parse(text, file: file, mine: mine)
         try store.importMessages(msgs, source: "sample")
         return Set(msgs.map(\.conversationID)).count
-    }
-
-    /// New texts in the sample chats, as the next sync would bring them: Mom texts
-    /// twice and someone new (Priya) texts for the first time.
-    @discardableResult
-    public static func simulateNewTexts(json: Data, store: MessageStore, mine: String, second: String? = nil, now: Date = Date()) throws -> ImportResult {
-        let file = try MockPayloads.load(json)
-        guard let batch = file.laterSyncs.first else { return ImportResult() }
-        // Only what's new in that sync; the messages it reads again are already here.
-        let fresh = batch.messages.filter { (($0["minutes_ago"] as? NSNumber)?.doubleValue ?? 0) < batch.atMinutes }
-        let text = MockPayloads.render(fresh, now: now, mapHandle: map(mine: mine, second: second))
-        return try store.importMessages(parse(text, file: file, mine: mine), source: "sample")
-    }
-
-    /// A made-up text arriving now, from `sender` in the sample chat named `chat`, or in a
-    /// 1:1 chat with `sender` (new if there's none yet) when `chat` is nil.
-    @discardableResult
-    public static func receive(text: String, from sender: String, chat: String? = nil, json: Data, store: MessageStore,
-                               mine: String, now: Date = Date()) throws -> ImportResult {
-        let name = (chat ?? sender).trimmingCharacters(in: .whitespaces)
-        let isNew = try store.conversation(id: prefix + "name:" + name) == nil
-        let msg: [String: Any] = ["text": text, "from": sender.trimmingCharacters(in: .whitespaces), "chatId": "", "chatName": name,
-                                  "minutes_ago": 0, "members": isNew ? [["name": sender, "phones": mine, "emails": ""]] : ""]
-        return try deliver([msg], json: json, store: store, mine: mine, now: now)
     }
 
     /// The scenario's texts (see Fixtures/mock_payloads.json), in order, with when each arrives.

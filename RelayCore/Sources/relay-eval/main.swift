@@ -581,8 +581,8 @@ if only == nil || only == "suite" {
 /// The phone number the mock chats' texts go to, as on the user's phone: every member is them.
 let mockOwner = "+16475550123"
 
-/// The Mock messages screen as the user sets it up: Add mock chats, which lend their
-/// voices to step 4, and a guide written for each, as the app writes them.
+/// The mock chats, set up as a phone would be after setup: the chats, two of them picked
+/// for step 4's voices (as the app would pick), and a guide written for each.
 @MainActor func appMock() async throws -> (store: MessageStore, picks: (casual: Conversation?, professional: Conversation?)) {
     let store = try MessageStore.inMemory()
     try SampleChats.install(json: Data(contentsOf: URL(fileURLWithPath: mockPath)), store: store, mine: mockOwner)
@@ -600,11 +600,10 @@ let mockOwner = "+16475550123"
     return (store, picks)
 }
 
-// MARK: Core: the demo's samples on the demo's own mock chats
+// MARK: Core: the samples from the call, on the mock chats
 
-// The samples from the call with Ben, run on the chats the app's Mock messages screen
-// adds (Fixtures/mock_payloads.json), set up as the app does: the mock chats lend their
-// voices to step 4, with a guide written for each. What the demo shows is what this measures.
+// The samples from the call with Ben, run on the mock chats (Fixtures/mock_payloads.json),
+// set up by appMock: two of them picked for step 4's voices, with a guide written for each.
 if only == nil || only == "core" {
     struct Step {
         var sample: String
@@ -677,9 +676,9 @@ if only == nil || only == "core" {
     print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
 }
 
-// Every step is something the user can do on the phone: Add mock chats, type a request,
-// press Play ("All at once"), type more. The sync itself (the first sync's cap, texts read
-// back, later syncs) is checked in MockSyncTests, since it can't be seen on the phone.
+// Requests in a row on one phone's mock chats, sending through the Shortcut's handoff;
+// then the scenario's new texts arrive and more requests follow. The sync itself (the first
+// sync's cap, texts read back, later syncs) is checked in MockSyncTests.
 if only == nil || only == "loop" {
     let mockJSON = try Data(contentsOf: URL(fileURLWithPath: mockPath))
     let (store, _) = try await appMock()
@@ -715,9 +714,9 @@ if only == nil || only == "loop" {
               cell(String(Int(ms)), 6), verdict)
     }
 
-    print("\nWhole phone: the Mock messages screen, step by step (every text goes to \(mockOwner))")
+    print("\nWhole phone: requests in a row on the mock chats (every text goes to \(mockOwner))")
     print(cell("you type", 44), cell("sent to chat", 18), cell("outcome", 11), cell("text", 40), cell("ms", 6), "verdict")
-    print("1. Add mock chats")
+    print("1. the mock chats")
     let before: [(String, String?)] = [
         ("tell mom i'm running 10 min late", "Mom"),
         ("tell the work crew standup moved to 11", "Work crew"),
@@ -731,7 +730,7 @@ if only == nil || only == "loop" {
     ]
     for (command, expect) in before { await run(command, expect: expect) }
 
-    print("2. Play: 10 people text you (All at once)")
+    print("2. new texts arrive: 10 people text you")
     try SampleChats.deliver(SampleChats.scenario(json: mockJSON).map(\.message), json: mockJSON, store: store, mine: mockOwner)
     let readCase = "what did mom just say"
     let sentBefore = shortcut.sent.count

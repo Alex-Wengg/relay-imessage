@@ -19,25 +19,6 @@ final class SampleChatsTests: XCTestCase {
         XCTAssertEqual(obj["to"] as? [String], ["+16475550123"])
     }
 
-    func testFakeTextsFromAnyone() throws {
-        let store = try MessageStore.inMemory()
-        let json = try Data(contentsOf: fixture)
-        try SampleChats.install(json: json, store: store, mine: "+16475550123")
-        // Someone already there, a group member, and someone new.
-        try SampleChats.receive(text: "you up?", from: "Jordan Reyes", json: json, store: store, mine: "+16475550123")
-        try SampleChats.receive(text: "standup's cancelled", from: "Dan Kim", chat: "Work crew", json: json, store: store, mine: "+16475550123")
-        try SampleChats.receive(text: "hi it's rosa", from: "Rosa Diaz", json: json, store: store, mine: "+16475550123")
-        let chats = try store.conversations()
-        let jordan = try XCTUnwrap(chats.first { $0.name == "Jordan Reyes" })
-        XCTAssertEqual(try store.messages(conversationID: jordan.id, limit: 1).first?.text, "you up?")
-        let work = try XCTUnwrap(chats.first { $0.name == "Work crew" })
-        XCTAssertEqual(try store.messages(conversationID: work.id, limit: 1).first?.senderName, "Dan Kim")
-        XCTAssertEqual(work.participants.count, 3, "a member's text doesn't add a member")
-        let rosa = try XCTUnwrap(chats.first { $0.name == "Rosa Diaz" })
-        XCTAssertTrue(rosa.id.hasPrefix(SampleChats.prefix))
-        XCTAssertEqual(rosa.participants.map(\.handle), ["+16475550123"])
-    }
-
     func testScenarioTenPeopleTextYou() throws {
         let store = try MessageStore.inMemory()
         let json = try Data(contentsOf: fixture)
@@ -58,15 +39,13 @@ final class SampleChatsTests: XCTestCase {
         XCTAssertEqual(try again.messages(conversationID: mom.id, limit: 1).first?.text, "call me back when you can")
     }
 
-    func testSimulatedTextsArriveOnceAndSamplesComeOutCleanly() throws {
+    func testSampleTextsNeverMoveTheSyncAndComeOutCleanly() throws {
         let store = try MessageStore.inMemory()
         let real = IncomingMessage(guid: "r1", conversationID: "c", isFromMe: false, text: "hi", date: Date().addingTimeInterval(-86_400))
         try store.importMessages([real], source: "shortcut")
         let json = try Data(contentsOf: fixture)
         try SampleChats.install(json: json, store: store, mine: "+16475550123")
-        let added = try SampleChats.simulateNewTexts(json: json, store: store, mine: "+16475550123")
-        XCTAssertEqual(added.inserted, 3, "Mom twice, Priya once")
-        XCTAssertNotNil(try store.conversations().first { $0.name == "Priya Shah" })
+        try SampleChats.deliver(SampleChats.scenario(json: json).map(\.message), json: json, store: store, mine: "+16475550123")
         XCTAssertEqual(try XCTUnwrap(store.syncCursor()).timeIntervalSince1970, real.date.timeIntervalSince1970, accuracy: 0.001,
                        "made-up messages never make the sync skip real ones")
         try SampleChats.remove(store: store)
