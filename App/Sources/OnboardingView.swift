@@ -208,7 +208,7 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
                 .disabled(model.backgroundTest.isWaiting)
             }
-            Button(model.backgroundTest == .passed ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
+            Button(model.backgroundTest == .passed || model.automationVerifiedAt != nil ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
         case .voice:
             Primary("Continue") { voice.save(model); step = .done }
         case .done:

@@ -20,6 +20,41 @@ final class RegisterTests: XCTestCase {
         }
     }
 
+    func testShorthandAndMissingApostrophesAreCasualButTyposAreNot() {
+        XCTAssertLessThan(Register.score("Dont worry about it."), Register.score("Don't worry about it."),
+                          "the same text, minus the apostrophe, reads more casual")
+        XCTAssertLessThanOrEqual(Register.score("im down"), -3)
+        XCTAssertLessThan(Register.score("See you tmrw."), Register.score("See you tomorrow."))
+        // A fat-finger typo in a polite text changes nothing.
+        XCTAssertEqual(Register.score("Hi Dana, sorry for teh delay. Thursday works for me."),
+                       Register.score("Hi Dana, sorry for the delay. Thursday works for me."))
+        XCTAssertGreaterThanOrEqual(Register.score("Hi Dana, sorry for teh delay. Thursday works for me."), 2)
+        // Real words that look like bare contractions don't count.
+        XCTAssertFalse(Register.hasBareContraction("Well, we were ill. Its fine, lets go."))
+        XCTAssertTrue(Register.hasBareContraction("ok im here"))
+        XCTAssertFalse(Register.hasBareContraction("ok I’m here"), "curly apostrophe")
+        XCTAssertTrue(Register.hasApostropheContraction("ok I’m here"))
+    }
+
+    func testTheApostropheHabitIsMeasuredAndNeverTheTypos() {
+        var bare = StyleProfile(scope: "")
+        bare.measure(["im down", "dont worry", "cant make it tonight", "yea"])
+        XCTAssertEqual(bare.bareContractionShare, 1)
+        XCTAssertTrue(bare.render().contains("drops the apostrophe"), bare.render())
+        XCTAssertTrue(Register.card(["im down", "dont worry", "cant make it tonight"]).contains("no apostrophes (im, dont)"))
+
+        var marked = StyleProfile(scope: "")
+        marked.measure(["I'm here.", "I don't know yet.", "Sounds good."])
+        XCTAssertEqual(marked.bareContractionShare, 0)
+        XCTAssertTrue(marked.render().contains("keeps apostrophes"), marked.render())
+
+        var few = StyleProfile(scope: "")
+        few.measure(["im down", "sounds good"])
+        XCTAssertNil(few.bareContractionShare, "one text isn't a habit")
+
+        XCTAssertTrue(Agent.systemPrompt.contains("never accidental typos"))
+    }
+
     func testDetect() {
         let formal = ["Hi Dana, thanks for setting it up.", "Sounds good, thank you.", "Thursday at 11 works for me. Thanks for letting me know."]
         XCTAssertEqual(Register.detect(formal.enumerated().map { msg("d", $1, mine: true, Double($0)) }), .professional)

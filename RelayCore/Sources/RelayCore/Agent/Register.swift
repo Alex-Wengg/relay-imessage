@@ -12,6 +12,27 @@ public enum Register: String, Sendable, CaseIterable {
         "yea", "ya", "yeh", "u", "ur", "tmrw", "tmr", "lol", "lmao", "lmfao", "gonna", "wanna", "omg", "idk", "rn",
         "omw", "k", "kk", "bro", "dude", "yo", "nah", "thx", "pls", "plz", "bc", "cuz", "wyd", "hbu", "ngl", "tbh", "fr",
     ]
+    /// Contractions typed without the apostrophe ("im", "dont"): deliberate casual typing,
+    /// almost nobody writes "dont" to a recruiter. Words that are also real words ("ill",
+    /// "well", "were", "its", "lets", "id") are left out. Read from the raw text, since
+    /// Resolver.tokens drops apostrophes.
+    static let bareContractions: Set<String> = [
+        "im", "dont", "cant", "wont", "didnt", "doesnt", "isnt", "wasnt", "arent", "werent", "havent", "hasnt", "hadnt",
+        "couldnt", "shouldnt", "wouldnt", "thats", "whats", "youre", "theyre", "ive", "youve", "weve", "theyve", "youll",
+        "theyll", "itll", "shes", "hes", "whos", "wheres", "theres", "aint", "yall",
+    ]
+
+    /// Words in a text exactly as typed, lowercased: "don't" stays "don't", "dont" stays "dont".
+    static func rawWords(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+            .split(whereSeparator: { !($0.isLetter || $0 == "'") }).map(String.init)
+    }
+
+    static func hasBareContraction(_ text: String) -> Bool { rawWords(text).contains(where: bareContractions.contains) }
+    static func hasApostropheContraction(_ text: String) -> Bool {
+        rawWords(text).contains { $0.contains("'") && bareContractions.contains($0.replacingOccurrences(of: "'", with: "")) }
+    }
+
     static let politePhrases = ["please", "could you", "would you", "let me know", "looking forward", "happy to",
                                 "kindly", "would be great", "i appreciate", "appreciate it"]
     static let signOffs = ["thank you", "regards", "sincerely", "best wishes", "many thanks"]
@@ -19,7 +40,12 @@ public enum Register: String, Sendable, CaseIterable {
 
     /// One text's score: +1 for each polite signal (a greeting, a sign-off, a capital
     /// and an ending mark, 8+ words, a polite phrase), -1 for each casual one (starts
-    /// lowercase, no ending mark, slang, emoji, "!!" or stretched words like "sooo").
+    /// lowercase, no ending mark, shorthand like "u" or "tmrw", a contraction without its
+    /// apostrophe like "dont", emoji, "!!" or stretched words like "sooo").
+    /// Accidental typos ("teh", "recieve") don't count either way: autocorrect, dictation
+    /// and people typing on the move make them noise, and one in a recruiter's thread
+    /// shouldn't make it casual. A chat is judged by the median of its texts, so no one
+    /// text decides.
     public static func score(_ text: String) -> Int {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return 0 }
@@ -40,6 +66,7 @@ public enum Register: String, Sendable, CaseIterable {
         if firstLetter?.isLowercase == true { s -= 1 }
         if let last, !endsWithMark, last.isLetter || last.isNumber { s -= 1 }
         if tokens.contains(where: { slang.contains($0) || $0.hasPrefix("haha") }) { s -= 1 }
+        if hasBareContraction(t) { s -= 1 }
         if t.contains(where: StyleProfile.isEmoji) { s -= 1 }
         if t.contains("!!") || t.contains("??") || hasStretch(t) { s -= 1 }
         return s
@@ -168,6 +195,8 @@ public enum Register: String, Sendable, CaseIterable {
         let greets = texts.filter { t in greetings.contains { (" " + Resolver.tokens(t).joined(separator: " ") + " ").hasPrefix(" \($0) ") } }.count
         if Double(greets) / n >= 0.25 { out.append("opens with “Hi …,”") }
         if p.lowercaseStartShare >= 0.6 { out.append("lowercase") } else if p.lowercaseStartShare <= 0.3 { out.append("Capitalized") }
+        if let bare = p.bareContractionShare { out.append(bare >= 0.6 ? "no apostrophes (im, dont)" : bare <= 0.2 ? "apostrophes (I'm, don't)" : "") }
+        out.removeAll { $0.isEmpty }
         if p.noEndPunctuationShare >= 0.6 { out.append("no end punctuation") }
         else if p.endPeriodShare >= 0.4 { out.append("ends with periods") }
         else if p.endExclaimShare >= 0.3 { out.append("lots of !") }
@@ -193,6 +222,7 @@ public enum Register: String, Sendable, CaseIterable {
             prompt = "The user has no professional texts yet. Write it in plain, polished English: full sentences, capitalized, no slang, no emoji.\n"
         } else {
             prompt = "The user's \(register.rawValue) texts, newest first:\n" + examples.prefix(8).map { "- \($0)" }.joined(separator: "\n") + "\n"
+            prompt += "Copy their deliberate habits (casing, punctuation, shorthand, missing apostrophes) but never their typos: spell every word correctly.\n"
         }
         prompt += "\nWrite this as one text message from the user to \(register == .professional ? "a professional contact (a recruiter)" : "a close friend"): \"\(request)\""
         let r = try await model.complete(messages: [
