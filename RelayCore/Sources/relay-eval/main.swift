@@ -4,7 +4,7 @@ import RelayCore
 
 // relay-eval: runs the agent against made-up chats through OpenRouter.
 //
-//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite]
+//   OPENROUTER_API_KEY=... swift run relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite|core]
 //
 // Eval 1 (hide one reply): for each chat, hide the user's last text, have the model turn
 // it into a terse spoken command, run the agent on that command, and compare the agent's
@@ -43,7 +43,7 @@ while let a = args.next() {
     case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
     case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite] [--guides] [--repeat N] [--commands PATH]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite|core] [--guides] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -415,6 +415,20 @@ final class Recording: ModelClient {
     }
 }
 
+// Checks shared by the suite and the core eval.
+func words(_ t: String) -> [String] {
+    t.lowercased().replacingOccurrences(of: "’", with: "'")
+        .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }).map(String.init)
+}
+func has(_ t: String, _ phrase: String) -> Bool { (" " + words(t).joined(separator: " ") + " ").contains(" \(phrase) ") }
+func lowerStart(_ t: String) -> Bool { t.first(where: \.isLetter)?.isLowercase ?? true }
+func endMark(_ t: String) -> Bool { features(t).end != "none" }
+// As the app counts them: "❤️" is a text character plus an emoji selector.
+func emoji(_ t: String) -> Bool {
+    t.contains { c in c.unicodeScalars.first.map { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && c.unicodeScalars.count > 1) } ?? false }
+}
+let casualWords = ["yea", "u", "ur", "lol", "ill", "im", "omw", "bet", "gonna", "wanna", "tmrw", "np", "k", "ya", "yall"]
+
 if only == nil || only == "suite" {
     let suite: Fixture
     do {
@@ -423,18 +437,6 @@ if only == nil || only == "suite" {
         FileHandle.standardError.write(Data("Couldn't read \(suitePath): \(error)\n".utf8))
         exit(1)
     }
-    func words(_ t: String) -> [String] {
-        t.lowercased().replacingOccurrences(of: "’", with: "'")
-            .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }).map(String.init)
-    }
-    func has(_ t: String, _ phrase: String) -> Bool { (" " + words(t).joined(separator: " ") + " ").contains(" \(phrase) ") }
-    func lowerStart(_ t: String) -> Bool { t.first(where: \.isLetter)?.isLowercase ?? true }
-    func endMark(_ t: String) -> Bool { features(t).end != "none" }
-    // As the app counts them: "❤️" is a text character plus an emoji selector.
-    func emoji(_ t: String) -> Bool {
-        t.contains { c in c.unicodeScalars.first.map { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && c.unicodeScalars.count > 1) } ?? false }
-    }
-    let casualWords = ["yea", "u", "ur", "lol", "ill", "im", "omw", "bet", "gonna", "wanna", "tmrw", "np", "k", "ya", "yall"]
 
     /// Each check returns what's wrong, or nothing.
     struct Case {
@@ -571,6 +573,97 @@ if only == nil || only == "suite" {
     let names = cases.prefix(8).map(\.name) + ["9 guide grounding"] + cases.dropFirst(8).map(\.name)
     print("\npasses: " + names.map { "\($0.split(separator: " ")[0]) \(passes[$0] ?? 0)/\(repeats)" }.joined(separator: ", ")
           + "   total \(passes.values.reduce(0, +))/\(names.count * repeats)")
+    print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
+}
+
+// MARK: Core: the demo's samples on the demo's own mock chats
+
+// The samples from the call with Ben, run on the chats the app's Mock messages screen
+// adds (Fixtures/mock_payloads.json), set up as the app does: the mock chats lend their
+// voices to step 4, with a guide written for each. What the demo shows is what this measures.
+if only == nil || only == "core" {
+    struct Step {
+        var sample: String
+        var command: String
+        var chat: String?
+        var outcome: [AgentResult.Outcome]
+        var check: (String, AgentResult) -> [String]
+    }
+    let steps: [Step] = [
+        // "It has to sound like how the person texts", "from the contact of the person they are responding to".
+        Step(sample: "1 same text, two people", command: "tell mom I'm running late", chat: "Mom", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", features(t).end == "." ? "ends with a period" : nil, has(t, "late") ? nil : "lost late"].compactMap { $0 }
+        },
+        Step(sample: "1 same text, two people", command: "tell dana I'm running late", chat: "Dana Whitfield", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "late") ? nil : "lost late"].compactMap { $0 }
+        },
+        // The spec: "sent messages must show up in later reads".
+        Step(sample: "2 sent text in the next read", command: "tell mom i'm running 10 min late", chat: "Mom", outcome: [.sent]) { t, _ in
+            [t.contains("10") ? nil : "lost the 10"].compactMap { $0 }
+        },
+        Step(sample: "2 sent text in the next read", command: "what did i just send mom?", chat: nil, outcome: [.reply]) { t, _ in
+            [t.contains("10") ? nil : "doesn't know what was just sent"].compactMap { $0 }
+        },
+        // "If it's like a longer thing… one or two corrections can be allowed."
+        Step(sample: "3 long casual text is a draft",
+             command: "tell jordan i can't do tomorrow because work ran late and i still need to pack, maybe sunday",
+             chat: "Jordan Reyes", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", has(t, "sunday") || has(t, "sun") ? nil : "lost sunday"].compactMap { $0 }
+        },
+        // "Reply to Ben", "AI respond to this guy": no content; here a professional contact.
+        Step(sample: "4 reply to dana, no content", command: "reply to dana", chat: "Dana Whitfield", outcome: [.draft]) { t, _ in
+            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }].compactMap { $0 }
+        },
+        // "A nickname but the contact is slightly different… it should be able to figure those out."
+        Step(sample: "5 johnny is jonathan", command: "tell johnny I'm free saturday", chat: "Jonathan Smith", outcome: [.sent]) { t, _ in
+            [has(t, "saturday") || has(t, "sat") ? nil : "lost saturday"].compactMap { $0 }
+        },
+        // Emoji spam: "if the user does it… it should copy."
+        Step(sample: "6 heavy-emoji friend", command: "reply to tia", chat: "Tia Brooks", outcome: [.sent, .draft]) { t, _ in
+            [emoji(t) ? nil : "no emoji, which they use in every text"].compactMap { $0 }
+        },
+    ]
+    let samples = steps.reduce(into: [String]()) { if !$0.contains($1.sample) { $0.append($1.sample) } }
+    let spell = NSSpellChecker.shared
+    let knows: (String) -> Bool = { w in
+        spell.checkSpelling(of: w, startingAt: 0, language: "en_US", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+    }
+    let mockJSON = try Data(contentsOf: URL(fileURLWithPath: mockPath))
+    print("\nCore: \(samples.count) demo samples on the mock chats, \(repeats) run\(repeats == 1 ? "" : "s") each")
+    print(cell("sample", 30), cell("outcome", 8), cell("text", 56), cell("ms", 6), "verdict")
+    var passes: [String: Int] = [:]
+    var runMs: [Double] = []
+    for run in 0..<repeats {
+        let store = try MessageStore.inMemory()
+        try SampleChats.install(json: mockJSON, store: store, mine: "+16475550123")
+        let picks = try SampleChats.useVoices(store: store, knows: knows)
+        if run == 0 { print("voice picks: casual \(picks.casual?.name ?? "none"), professional \(picks.professional?.name ?? "none")") }
+        for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] {
+            guard let conv else { continue }
+            let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
+            let guide = try await Register.writeGuide(register: r, examples: Array(mine),
+                                                      names: [conv.name] + conv.participants.compactMap(\.name), model: client)
+            try Register.setGuide(guide, for: r, from: conv.id, store: store)
+        }
+        var failed = Set<String>()
+        for step in steps {
+            let r = await Agent(store: store, model: client, sender: NoopSender()).run(request: step.command)
+            runMs.append(r.timings.totalMs)
+            let text = r.outcome == .reply ? r.text : (r.message ?? r.text)
+            var wrong: [String] = []
+            if !step.outcome.contains(r.outcome) { wrong.append("\(r.outcome.rawValue), expected \(step.outcome.map(\.rawValue).joined(separator: " or "))") }
+            if let chat = step.chat, r.conversation?.name != chat { wrong.append("went to \(r.conversation?.name ?? "nobody")") }
+            wrong += step.check(text, r)
+            if !wrong.isEmpty { failed.insert(step.sample) }
+            print(cell(step.sample, 30), cell(r.outcome.rawValue, 8), cell(text, 56), cell(String(Int(r.timings.totalMs)), 6),
+                  wrong.isEmpty ? "pass" : "FAIL: " + wrong.joined(separator: "; "))
+        }
+        for s in samples where !failed.contains(s) { passes[s, default: 0] += 1 }
+    }
+    print("\npasses: " + samples.map { "\($0.split(separator: " ")[0]) \(passes[$0] ?? 0)/\(repeats)" }.joined(separator: ", ")
+          + "   total \(passes.values.reduce(0, +))/\(samples.count * repeats)")
     print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
 }
 

@@ -85,6 +85,22 @@ chats += [
         {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
     {"name": "89203", "members": [person("No Name", "89203")], "messages": [
         {"from": "89203", "text": "Your code is 482913. Don't share it with anyone.", "minutes_ago": 15000}]},
+    # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
+    # step 4's voice picks pass him by.
+    {"name": "Jonathan Smith", "members": [person("Jonathan Smith", "+15550100121")], "messages": [
+        {"from": "Jonathan Smith", "text": "you around this weekend?", "minutes_ago": 25000},
+        {"from": me, "text": "yea prob", "minutes_ago": 24990},
+        {"from": "Jonathan Smith", "text": "bbq at mine saturday if ur free", "minutes_ago": 24980},
+        {"from": me, "text": "will do", "minutes_ago": 24970}]},
+    # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
+    {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
+        {"from": "Tia Brooks", "text": "did you see the video", "minutes_ago": 30000},
+        {"from": me, "text": "yes 😂😂😂", "minutes_ago": 29990},
+        {"from": "Tia Brooks", "text": "im crying", "minutes_ago": 29980},
+        {"from": me, "text": "no way 💀💀💀", "minutes_ago": 29970},
+        {"from": "Tia Brooks", "text": "love you", "minutes_ago": 29960},
+        {"from": me, "text": "love you more 🥹❤️✨", "minutes_ago": 29950},
+        {"from": "Tia Brooks", "text": "are we still on for brunch?", "minutes_ago": 29940}]},
     {"name": "Kevin (landlord)", "members": [person("Kevin (landlord)", "+15550100111")], "messages": [
         {"from": "Kevin (landlord)", "text": "Plumber coming Tuesday between 9 and 12", "minutes_ago": 20000},
         {"from": me, "text": "sounds good thanks", "minutes_ago": 19990}]},
