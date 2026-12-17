@@ -223,18 +223,6 @@ public struct Resolver {
         return isReply(request) || pointsAtLatest(request) ? .reply : .start
     }
 
-    /// Whether a request says what to write, beyond who it's for: "reply to jordan" and
-    /// "respond to this guy" don't; "reply to jordan say 11 works" does.
-    func hasContent(_ request: String, for conv: Conversation) -> Bool {
-        let empty: Set<String> = [
-            "reply", "respond", "answer", "back", "text", "texts", "message", "msg", "write", "send", "tell", "let", "know",
-            "to", "the", "a", "an", "for", "me", "my", "please", "pls", "hey", "ai", "relay", "can", "you", "u", "just",
-            "that", "this", "him", "her", "them", "it", "they", "guy", "dude", "person", "one", "last", "latest", "newest",
-            "group", "chat", "gc", "groupchat",
-        ]
-        return Self.tokens(request).contains { !empty.contains($0) && !fits($0, conv) }
-    }
-
     public static func isReply(_ request: String) -> Bool {
         !Set(tokens(request)).isDisjoint(with: ["reply", "respond", "answer", "back"])
     }

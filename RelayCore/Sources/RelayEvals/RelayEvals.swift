@@ -172,6 +172,10 @@ public enum CoreEval {
         CoreStep(sample: "1 same text, two people", command: "tell mom I'm running late", chat: "Mom", outcome: [.sent]) { t in
             [lowerStart(t) ? nil : "capitalized", features(t).end == "." ? "ends with a period" : nil, has(t, "late") ? nil : "lost late"].compactMap { $0 }
         },
+        CoreStep(sample: "1 same text, two people", command: "tell dana I'm running late", chat: "Dana Whitfield", outcome: [.sent]) { t in
+            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "late") ? nil : "lost late"].compactMap { $0 }
+        },
         // The spec: "sent messages must show up in later reads".
         CoreStep(sample: "2 sent text in the next read", command: "tell mom i'm running 10 min late", chat: "Mom", outcome: [.sent]) { t in
             [t.contains("10") ? nil : "lost the 10"].compactMap { $0 }
@@ -192,12 +196,6 @@ public enum CoreEval {
             [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
              casualWords.first { has(t, $0) }.map { "casual word '\($0)'" },
              madeUpLink(t).map { "made up a link: \($0)" }].compactMap { $0 }
-        },
-        // Sample 1's second half runs here, after sample 4: "reply to dana" answers her text
-        // only while it's the newest in the chat.
-        CoreStep(sample: "1 same text, two people", command: "tell dana I'm running late", chat: "Dana Whitfield", outcome: [.sent]) { t in
-            [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
-             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "late") ? nil : "lost late"].compactMap { $0 }
         },
         // "A nickname but the contact is slightly different… it should be able to figure those out."
         CoreStep(sample: "5 johnny is jonathan", command: "tell johnny I'm free saturday", chat: "Jonathan Smith", outcome: [.sent]) { t in
