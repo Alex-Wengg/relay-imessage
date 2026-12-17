@@ -299,6 +299,26 @@ if only == "voice" {
         print(guide)
         let text = try await Register.preview("running 10 min late", register: r, examples: Array(mine), guide: guide, model: client)
         print("\"running 10 min late\" -> \(text)")
+
+        // What the guide in the system prompt costs a reply: the same request with and
+        // without it, alternating, 10 runs each.
+        try Register.setReferences(casual: r == .casual ? conv.id : nil, professional: r == .professional ? conv.id : nil, store: store)
+        let first = conv.name.split(separator: " ").first.map(String.init)?.lowercased() ?? conv.name
+        var ab: [Bool: (tokens: [Int], ms: [Double], out: [Int])] = [true: ([], [], []), false: ([], [], [])]
+        for i in 0..<20 {
+            let withGuide = i % 2 == 0
+            try Register.setGuide(withGuide ? guide : nil, for: r, from: conv.id, store: store)
+            let res = await Agent(store: store, model: client, sender: NoopSender()).run(request: "tell \(first) im on my way")
+            ab[withGuide]!.tokens.append(res.usage.prompt)
+            ab[withGuide]!.out.append(res.usage.completion)
+            if let ms = res.timings.modelMs.first { ab[withGuide]!.ms.append(ms) }
+        }
+        for g in [false, true] {
+            let x = ab[g]!
+            print(String(format: "  %@ guide: prompt tokens p50 %.0f, output tokens p50 %.0f, first model call p50 %.0f ms p90 %.0f ms",
+                         g ? "with   " : "without", percentile(x.tokens.map(Double.init), 0.5), percentile(x.out.map(Double.init), 0.5),
+                         percentile(x.ms, 0.5), percentile(x.ms, 0.9)))
+        }
     }
 }
 
