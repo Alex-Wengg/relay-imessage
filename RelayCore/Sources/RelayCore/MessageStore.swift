@@ -142,7 +142,22 @@ public final class MessageStore: @unchecked Sendable {
     private func samePerson(_ a: Participant, _ b: Participant) -> Bool {
         if let h = a.handle, h == b.handle { return true }
         if let n = a.name, n == b.name { return true }
-        return false
+        return !Self.handleKeys(a).isDisjoint(with: Self.handleKeys(b))
+    }
+
+    /// The ways a person can be written down: their handle, or a name that is itself a
+    /// number or email (someone not in Contacts shows up as "+1 (416) 555-0142"), with
+    /// numbers compared by their last 10 digits.
+    static func handleKeys(_ p: Participant) -> Set<String> {
+        Set([p.handle, p.name].compactMap { $0.flatMap(handleKey) })
+    }
+
+    static func handleKey(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if t.contains("@"), !t.contains(" ") { return t.lowercased() }
+        let digits = t.filter(\.isNumber)
+        guard digits.count >= 5, t.allSatisfy({ $0.isNumber || " +-().".contains($0) }) else { return nil }
+        return String(digits.suffix(10))
     }
 
     private func insert(_ m: IncomingMessage, source: String, now: Double) throws {

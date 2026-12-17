@@ -87,8 +87,9 @@ public final class Agent {
     }
 
     public static let systemPrompt = """
-    You send iMessages for the user, writing as the user. Each request is a short one-off command, \
-    like "tell mom I'm running late", "reply to Sam" or "ask the work chat if standup moved".
+    You send iMessages for the user, writing as the user, and answer their questions about their chats. \
+    Each request is a short one-off command, like "tell mom I'm running late", "reply to Sam" or "ask the \
+    work chat if standup moved", or a question, like "what did mom say?".
 
     Rules:
     - Write the message in the user's own voice to this person or group. Match the style notes and the \
@@ -105,6 +106,9 @@ public final class Agent {
     - When the conversation is clear, call send_message right away with the final text. No preamble.
     - If you can't tell who it's for, or what to say, ask the user one short question as plain text \
     instead of calling a tool.
+    - A question about a chat (what someone said, whether they replied, when something is) is answered \
+    to the user in one or two short plain sentences, never sent to anyone. Use read_conversation if the \
+    messages shown aren't enough.
     """
 
     public func run(request: String) async -> AgentResult {
@@ -119,9 +123,10 @@ public final class Agent {
         result.resolvedConfidently = resolution.confident
         let resolved = resolution.confident ? resolution.top?.conversation : nil
         result.conversation = resolved
+        let question = Resolver.isQuestion(request)
 
         // 2. One fresh prompt with everything the model needs.
-        var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(prompt(request: request, resolution: resolution))]
+        var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(prompt(request: request, resolution: resolution, question: question))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -144,7 +149,13 @@ public final class Agent {
             }
             messages.append(.assistant(response.text, toolCalls: response.toolCalls))
             for call in response.toolCalls {
-                if call.name == RelayTools.sendMessage {
+                if call.name == RelayTools.sendMessage, question {
+                    // A question never sends a text: the model gets one more try to answer it.
+                    result.trace.append(ToolTraceEntry(name: call.name, status: "held: question"))
+                    messages.append(.tool(id: call.id, content: ToolExecutor.encode([
+                        "error": "nothing was sent: the request is a question about the chats, not a request to text anyone",
+                        "hint": "answer the question to the user in one or two short sentences, as plain text"])))
+                } else if call.name == RelayTools.sendMessage {
                     if let done = await handleSend(call, request: request, resolved: resolved, result: &result, messages: &messages) {
                         return finish(done, start)
                     }
@@ -245,7 +256,7 @@ public final class Agent {
 
     // MARK: Prompt
 
-    func prompt(request: String, resolution: Resolver.Resolution) -> String {
+    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE MMM d, h:mm a"
@@ -264,7 +275,9 @@ public final class Agent {
             if !examples.isEmpty {
                 out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
-            out += "\nCall send_message with conversation_id \"\(top.id)\" and the exact text to send."
+            out += question
+                ? "\nThe request is a question about this chat: answer it in one or two short sentences, as plain text. Don't send anything."
+                : "\nCall send_message with conversation_id \"\(top.id)\" and the exact text to send."
         } else {
             let style = StyleProfile.build(chat: [], global: global)
             if resolution.candidates.isEmpty {

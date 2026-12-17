@@ -58,7 +58,8 @@ final class MockSyncTests: XCTestCase {
         XCTAssertEqual(Set(family.participants.compactMap(\.name)), ["妈妈", "爸爸"])
         XCTAssertTrue(try chat("Work crew").isGroup)
         XCTAssertFalse(try chat("Mom").isGroup)
-        XCTAssertEqual(try chat("+1 (416) 555-0142").participants.first?.handle, "+14165550142")
+        // Someone not in Contacts: the sender (their number, written out) is the member, not a second person.
+        XCTAssertEqual(try chat("+1 (416) 555-0142").participants.map(\.handle), ["+14165550142"])
         XCTAssertEqual(try chat("Grandpa Joe").participants.first?.handle, "+15550100051", "the first of two numbers")
         XCTAssertEqual(try chat("Dana Whitfield").participants.first?.handle, "dana@example.com")
 

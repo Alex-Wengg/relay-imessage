@@ -132,6 +132,23 @@ public struct Resolver {
     // MARK: Text helpers
 
     /// Lowercased, accent-folded words, with possessives ("Sam's") and apostrophes removed.
+    /// A question about the chats ("what did mom say", "did sam reply?") rather than a
+    /// request to text someone ("tell mom…", "can you ask sam…"). Checked in code, so a
+    /// question never sends a text, whatever the model does.
+    public static func isQuestion(_ request: String) -> Bool {
+        let fillers: Set<String> = ["hey", "ok", "okay", "so", "um", "uh", "please", "pls", "can", "could", "would", "will", "you", "u", "quick"]
+        let sendVerbs: Set<String> = ["tell", "text", "ask", "reply", "respond", "send", "let", "message", "msg", "say",
+                                      "answer", "write", "remind", "invite", "wish", "thank", "congratulate"]
+        let questionWords: Set<String> = ["what", "whats", "when", "whens", "did", "didnt", "has", "hasnt", "have", "havent",
+                                          "who", "whos", "where", "wheres", "why", "how", "hows", "does", "do", "is", "isnt",
+                                          "was", "were", "are", "any", "anything", "which", "summarize", "summarise", "read", "show"]
+        let words = request.lowercased().replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+            .split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard let first = words.first(where: { !fillers.contains($0) }) else { return false }
+        if sendVerbs.contains(first) { return false }
+        return questionWords.contains(first) || request.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
+    }
+
     public static func tokens(_ s: String) -> [String] {
         let folded = s.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
             .lowercased().replacingOccurrences(of: "\u{2019}", with: "'")

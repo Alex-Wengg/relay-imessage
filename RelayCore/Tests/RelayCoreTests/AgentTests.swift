@@ -311,6 +311,34 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(model.calls[1].last?.role, .tool)
     }
 
+    func testQuestionsAreToldApartFromCommands() {
+        for q in ["what did mom just say", "did sam reply?", "hey whats the plan for sunday", "When is brunch",
+                  "can you summarize the work chat", "mom coming sunday?", "has dana written back"] {
+            XCTAssertTrue(Resolver.isQuestion(q), q)
+        }
+        for c in ["tell mom i'm running late", "can you ask sam what time", "reply to sam", "let dana know i'm in",
+                  "text the work crew standup moved", "please tell jordan i'm outside", "ask the group who's driving?"] {
+            XCTAssertFalse(Resolver.isQuestion(c), c)
+        }
+    }
+
+    func testAQuestionNeverSendsAText() async throws {
+        let store = try makeStore()
+        let sender = FakeSender()
+        // The model wrongly tries to "send" its answer to Mom, then answers when told not to.
+        let model = ScriptedModel([
+            ModelResponse(text: nil, toolCalls: [sendCall("mom", "she asked if youre coming sunday")]),
+            ModelResponse(text: "She asked if you're coming for dinner Sunday."),
+        ])
+        let result = await Agent(store: store, model: model, sender: sender).run(request: "what did mom say")
+        XCTAssertEqual(result.outcome, .reply)
+        XCTAssertEqual(result.text, "She asked if you're coming for dinner Sunday.")
+        XCTAssertTrue(sender.sent.isEmpty)
+        XCTAssertEqual(result.trace, [ToolTraceEntry(name: "send_message", status: "held: question")])
+        XCTAssertTrue((model.calls[0][1].content ?? "").contains("question about this chat"))
+        XCTAssertEqual(try store.outbox().count, 0, "nothing queued")
+    }
+
     func testClarifyingQuestionIsAReply() async throws {
         let model = ScriptedModel([ModelResponse(text: "Which Sam, Lee or Ortiz?")])
         let agent = Agent(store: try makeStore(), model: model, sender: FakeSender())
