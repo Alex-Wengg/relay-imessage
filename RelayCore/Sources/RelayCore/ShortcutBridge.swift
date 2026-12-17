@@ -111,7 +111,9 @@ public enum ShortcutBridge {
                 try store.markFailed(outboxID: item.id, error: "Relay doesn't have a number for \(who.isEmpty ? conv.name : who) yet. Open that chat in Messages, then try again.")
                 continue
             }
-            return encode(["id": item.id, "text": item.text, "to": conv.participants.compactMap(\.handle)])
+            var seen = Set<String>()
+            let to = conv.participants.compactMap(\.handle).filter { seen.insert($0).inserted }
+            return encode(["id": item.id, "text": item.text, "to": to])
         }
         return none
     }

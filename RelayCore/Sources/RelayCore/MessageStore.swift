@@ -243,7 +243,7 @@ public final class MessageStore: @unchecked Sendable {
     /// The newest message time seen from a sync: the Shortcut asks for messages after it.
     public func syncCursor() throws -> Date? {
         try queue.sync {
-            try db.query("SELECT MAX(sent_at) AS t FROM messages WHERE guid NOT LIKE 'local:%'").first?["t"]?.double
+            try db.query("SELECT MAX(sent_at) AS t FROM messages WHERE guid NOT LIKE 'local:%' AND guid NOT LIKE 'sample:%'").first?["t"]?.double
                 .map { Date(timeIntervalSince1970: $0) }
         }
     }
@@ -399,6 +399,21 @@ public final class MessageStore: @unchecked Sendable {
 
     public func state(_ key: String) throws -> String? {
         try queue.sync { try db.query("SELECT value FROM state WHERE key = ?", [.text(key)]).first?["value"]?.string }
+    }
+
+    /// Deletes the conversations whose ID starts with `prefix`, with their messages,
+    /// search entries, aliases and outbox rows.
+    public func removeConversations(prefix: String) throws {
+        try queue.sync {
+            try db.transaction {
+                let like = Database.Value.text(prefix + "%")
+                try db.run("DELETE FROM messages_fts WHERE conversation_id LIKE ?", [like])
+                try db.run("DELETE FROM messages WHERE conversation_id LIKE ?", [like])
+                try db.run("DELETE FROM outbox WHERE conversation_id LIKE ?", [like])
+                try db.run("DELETE FROM aliases WHERE conversation_id LIKE ?", [like])
+                try db.run("DELETE FROM conversations WHERE id LIKE ?", [like])
+            }
+        }
     }
 
     /// Deletes every message, conversation and outbox row (Settings > Erase).

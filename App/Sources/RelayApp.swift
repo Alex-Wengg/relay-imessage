@@ -107,6 +107,21 @@ final class AppModel: ObservableObject {
 
     var shortcutFile: URL? { Bundle.main.url(forResource: Self.shortcutName, withExtension: "shortcut") }
 
+    var hasSamples: Bool { (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) ?? false }
+
+    /// Adds the made-up chats, every member being you: try Relay without texting anyone.
+    func addSamples(second: String) throws {
+        guard let url = Bundle.main.url(forResource: "synthetic_chats", withExtension: "json") else { return }
+        try SampleChats.install(json: Data(contentsOf: url), store: store, mine: ownerHandle, second: second)
+        relayLog.notice("sample chats added")
+        reload()
+    }
+
+    func removeSamples() {
+        try? SampleChats.remove(store: store)
+        reload()
+    }
+
     /// Runs the shortcut in the Shortcuts app, which comes back to Relay when it's done.
     /// Used for the first import, so the one-time "Allow" prompts are seen.
     func runShortcut() {
@@ -266,6 +281,7 @@ struct SetupView: View {
                 LabeledContent("Messages", value: "\(model.stats.messages)")
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
             }
+            SampleSection()
             Section {
                 Button("Run setup again") { model.onboarded = false }
                 NavigationLink("Diagnostics") { DiagnosticsView() }
@@ -343,6 +359,10 @@ struct ChatsView: View {
                     HStack {
                         Text(c.name.isEmpty ? c.id : c.name).font(.headline)
                         if c.isGroup { Image(systemName: "person.3").font(.caption) }
+                        if c.id.hasPrefix(SampleChats.prefix) {
+                            Text("Sample").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.yellow.opacity(0.25), in: .capsule)
+                        }
                         Spacer()
                         Text("\(c.messageCount)").font(.caption).foregroundStyle(.secondary)
                     }
@@ -377,5 +397,35 @@ struct ConversationView: View {
         .navigationTitle(conversation.name)
         .navigationBarTitleDisplayMode(.inline)
         .task { messages = (try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? [] }
+    }
+}
+
+/// Made-up chats (Mom, a work group, two Sams…) whose members are all you, so the
+/// assistant and the whole send path can be tried without texting anyone else.
+private struct SampleSection: View {
+    @EnvironmentObject var model: AppModel
+    @State private var second = ""
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if model.hasSamples {
+                Text("Sample chats are on. Texts to them go to \(model.ownerHandle)\(second.isEmpty ? "" : " or \(second)").")
+                Button("Remove sample chats", role: .destructive) { model.removeSamples() }
+            } else if model.ownerHandle.isEmpty {
+                Text("Finish setup first: sample chats send to your number.").foregroundStyle(.secondary)
+            } else {
+                TextField("Another address of yours (optional)", text: $second)
+                    .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                Button("Add sample chats") {
+                    do { try model.addSamples(second: second) } catch { self.error = error.localizedDescription }
+                }
+                if let error { Text(error).foregroundStyle(.orange) }
+            }
+        } header: {
+            Text("Try it safely")
+        } footer: {
+            Text("Adds 7 made-up chats (Mom, Work crew, Sam Lee, Sam Ortiz…). Every member is you: anything Relay sends to them arrives on your own phone. Dana gets your other address, if you give one, to check that a new recipient doesn't bring up a new prompt.")
+        }
     }
 }

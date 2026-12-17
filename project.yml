@@ -23,6 +23,8 @@ targets:
       - App/Resources
       - path: Shortcut/Relay Messages.shortcut
         buildPhase: resources
+      - path: RelayCore/Fixtures/synthetic_chats.json
+        buildPhase: resources
     configFiles:
       Debug: Config/Relay.xcconfig
       Release: Config/Relay.xcconfig
