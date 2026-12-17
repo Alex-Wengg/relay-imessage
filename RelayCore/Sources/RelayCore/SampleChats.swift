@@ -1,6 +1,6 @@
 import Foundation
 
-/// The made-up chats the evals run on: the mock syncs in Fixtures/mock_payloads.json, run
+/// The made-up chats the lab runs on: the mock syncs in Fixtures/mock_payloads.json, run
 /// through the same parsing and import as a real sync, with every number replaced by one
 /// of the user's own. Their IDs start with "sample:", so they never move the sync cursor
 /// and come out cleanly (`remove`, which the app runs on a phone an older build left

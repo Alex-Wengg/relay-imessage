@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import RelayCore
-import RelayEvals
+import RelayMock
 
 /// One request typed in the lab, and what Relay did with it.
 struct Try: Identifiable {
@@ -20,10 +20,9 @@ struct Try: Identifiable {
     var undone = false
 }
 
-/// The lab's state: one set of mock chats to type requests at, and the last eval run.
+/// The lab's state: one set of mock chats to type requests at.
 @MainActor
 final class Lab: ObservableObject {
-    enum Tab: String, CaseIterable { case tryIt = "Try", evals = "Evals" }
     enum Sort: String, CaseIterable { case newest = "Newest", important = "Important" }
 
     @Published var chats: [Conversation] = []
@@ -40,10 +39,6 @@ final class Lab: ObservableObject {
     @Published var replyRequest = Lab.replyDefault
     static let replyDefault = "reply to that"
     @Published var tries: [Try] = []
-    @Published var tab = Tab.tryIt
-    @Published var evalTitle = ""
-    @Published var evalSummary = ""
-    @Published var evalResults: [EvalResult] = []
     @Published var error: String?
 
     let modelName = ProcessInfo.processInfo.environment["RELAY_MODEL"] ?? OpenRouterClient.defaultModel
@@ -231,57 +226,5 @@ final class Lab: ObservableObject {
             }
         }
         return [heading("RULES", "the same on every request") + rest] + guides
-    }
-
-    // MARK: The reference evals
-
-    func runCore() async {
-        guard let client, busy == nil else { return }
-        tab = .evals
-        evalTitle = "Core: the samples from the call"
-        evalResults = []
-        evalSummary = ""
-        busy = "Core: setting up fresh mock chats…"
-        defer { busy = nil }
-        do {
-            let (store, _) = try await MockChats.setUp(model: client)
-            for (n, step) in CoreEval.steps.enumerated() {
-                busy = "Core: \(n + 1) of \(CoreEval.steps.count)…"
-                evalResults.append(await CoreEval.run(step, store: store, model: client))
-            }
-            let failed = Set(evalResults.filter { !$0.passed }.map(\.group))
-            let samples = CoreEval.samples
-            evalSummary = "\(samples.count - samples.filter(failed.contains).count) of \(samples.count) samples pass · " + times()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    func runPhone() async {
-        guard let client, busy == nil else { return }
-        tab = .evals
-        evalTitle = "Whole phone: requests in a row"
-        evalResults = []
-        evalSummary = ""
-        busy = "Whole phone: setting up fresh mock chats…"
-        defer { busy = nil }
-        do {
-            let (store, _) = try await MockChats.setUp(model: client)
-            let shortcut = MockShortcut(store: store)
-            let all = PhoneEval.beforeNewTexts.map { ("1. the mock chats", $0) } + PhoneEval.afterNewTexts.map { ("2. after 10 people text you", $0) }
-            for (n, (group, step)) in all.enumerated() {
-                if n == PhoneEval.beforeNewTexts.count { try MockChats.newTextsArrive(store: store) }
-                busy = "Whole phone: \(n + 1) of \(all.count)…"
-                evalResults.append(await PhoneEval.run(step, group: group, store: store, model: client, shortcut: shortcut))
-            }
-            evalSummary = "\(evalResults.filter(\.passed).count) of \(evalResults.count) steps pass · " + times()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func times() -> String {
-        let ms = evalResults.map(\.ms)
-        return String(format: "p50 %.2f s, p90 %.2f s", percentile(ms, 0.5) / 1000, percentile(ms, 0.9) / 1000)
     }
 }

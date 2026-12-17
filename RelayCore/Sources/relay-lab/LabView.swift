@@ -1,5 +1,5 @@
 import RelayCore
-import RelayEvals
+import RelayMock
 import SwiftUI
 
 struct LabView: View {
@@ -23,15 +23,7 @@ struct LabView: View {
                 Divider()
                 ChatPane().frame(minWidth: 300, maxWidth: .infinity)
                 Divider()
-                VStack(spacing: 0) {
-                    Picker("", selection: $lab.tab) {
-                        ForEach(Lab.Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().padding(10)
-                    Divider()
-                    if lab.tab == .tryIt { TryPane() } else { EvalPane() }
-                }
-                .frame(width: 470)
+                TryPane().frame(width: 470)
             }
         }
     }
@@ -49,8 +41,6 @@ struct LabView: View {
             }
             Button("Reset chats") { Task { await lab.reset() } }
             Button("10 people text you") { lab.newTextsArrive() }
-            Button("Run core six") { Task { await lab.runCore() } }
-            Button("Run whole phone") { Task { await lab.runPhone() } }
         }
         .disabled(lab.busy != nil)
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -310,44 +300,6 @@ struct TryCard: View {
         case .reply: .blue
         case .failed: .red
         }
-    }
-}
-
-// MARK: Evals
-
-struct EvalPane: View {
-    @EnvironmentObject var lab: Lab
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                if lab.evalResults.isEmpty && lab.busy == nil {
-                    Text("Run core six: the samples from the call with Ben. Run whole phone: 13 requests in a row, then 10 people text you. Each runs on fresh mock chats.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(lab.evalTitle).font(.headline)
-                    if !lab.evalSummary.isEmpty { Text(lab.evalSummary).font(.callout).foregroundStyle(.secondary) }
-                }
-                ForEach(lab.evalResults) { r in row(r) }
-            }
-            .padding(10)
-        }
-    }
-
-    private func row(_ r: EvalResult) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Tag(text: r.passed ? "PASS" : "FAIL", color: r.passed ? .green : .red)
-                Text(r.group).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Text(String(format: "%.2f s", r.ms / 1000)).font(.caption).foregroundStyle(.secondary)
-            }
-            Text(r.command).font(.callout.weight(.medium))
-            Text("\(r.outcome)\(r.chat.map { " → \($0)" } ?? ""): \(r.text)").font(.callout).textSelection(.enabled)
-            if !r.passed { Text(r.problems.joined(separator: "; ")).font(.caption).foregroundStyle(.red) }
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).strokeBorder(.gray.opacity(0.25)))
     }
 }
 

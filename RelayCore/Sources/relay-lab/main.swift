@@ -1,15 +1,14 @@
 import AppKit
 import SwiftUI
 
-// relay-lab: a Mac app for trying requests on the mock chats and running the reference
-// evals, with the exact prompt each request sent.
+// relay-lab: a Mac app for trying requests on the mock chats, with the exact prompt each
+// request sent.
 //
 //   swift run relay-lab
 //
 // The OpenRouter key comes from OPENROUTER_API_KEY or ~/.config/relay-openrouter-key.
-// `--snapshot out.png [--important] [--try "request"]... [--again] [--reply "reply to that"] [--eval core|phone]`
-// renders the window to a PNG
-// without showing it.
+// `--snapshot out.png [--important] [--try "request"]... [--again] [--reply "reply to that"]`
+// renders the window to a PNG without showing it.
 
 struct RelayLabApp: App {
     @StateObject private var lab = Lab()
@@ -31,7 +30,7 @@ struct RelayLabApp: App {
 }
 
 @MainActor
-func snapshot(to path: String, again: Bool, important: Bool, eval: String?) async {
+func snapshot(to path: String, again: Bool, important: Bool) async {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let lab = Lab()
     await lab.reset()
@@ -48,8 +47,6 @@ func snapshot(to path: String, again: Bool, important: Bool, eval: String?) asyn
         lab.replyRequest = reply
         await lab.runReply()
     }
-    if eval == "core" { await lab.runCore() }
-    if eval == "phone" { await lab.runPhone() }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
     if args.contains("--usage"), let r = lab.tries.first?.result {
         print("tokens in \(r.usage.prompt) out \(r.usage.completion) · calls \(r.modelCalls) · resolve \(Int(r.timings.resolveMs)) ms · model \(r.timings.modelMs.map { Int($0) }) ms · send \(Int(r.timings.sendMs ?? 0)) ms · total \(Int(r.timings.totalMs)) ms · \(r.message ?? r.text)")
@@ -78,7 +75,7 @@ if let out = value(after: "--snapshot") {
     // AppKit's own run loop, so the main actor's work runs on the main thread.
     DispatchQueue.main.async {
         Task { @MainActor in
-            await snapshot(to: out, again: args.contains("--again"), important: args.contains("--important"), eval: value(after: "--eval"))
+            await snapshot(to: out, again: args.contains("--again"), important: args.contains("--important"))
             exit(0)
         }
     }
