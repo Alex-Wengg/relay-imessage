@@ -109,11 +109,22 @@ final class AppModel: ObservableObject {
 
     var hasSamples: Bool { (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) ?? false }
 
+    var mockPayloads: Data? {
+        Bundle.main.url(forResource: "mock_payloads", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+    }
+
     /// Adds the made-up chats, every member being you: try Relay without texting anyone.
     func addSamples(second: String) throws {
-        guard let url = Bundle.main.url(forResource: "synthetic_chats", withExtension: "json") else { return }
-        try SampleChats.install(json: Data(contentsOf: url), store: store, mine: ownerHandle, second: second)
+        guard let json = mockPayloads else { return }
+        try SampleChats.install(json: json, store: store, mine: ownerHandle, second: second)
         relayLog.notice("sample chats added")
+        reload()
+    }
+
+    /// New texts in the sample chats, as a sync would bring them in.
+    func simulateSampleTexts(second: String) throws {
+        guard let json = mockPayloads else { return }
+        try SampleChats.simulateNewTexts(json: json, store: store, mine: ownerHandle, second: second)
         reload()
     }
 
@@ -411,7 +422,11 @@ private struct SampleSection: View {
         Section {
             if model.hasSamples {
                 Text("Sample chats are on. Texts to them go to \(model.ownerHandle)\(second.isEmpty ? "" : " or \(second)").")
+                Button("Simulate new texts (Mom, Priya)") {
+                    do { try model.simulateSampleTexts(second: second) } catch { self.error = error.localizedDescription }
+                }
                 Button("Remove sample chats", role: .destructive) { model.removeSamples() }
+                if let error { Text(error).foregroundStyle(.orange) }
             } else if model.ownerHandle.isEmpty {
                 Text("Finish setup first: sample chats send to your number.").foregroundStyle(.secondary)
             } else {
@@ -425,7 +440,7 @@ private struct SampleSection: View {
         } header: {
             Text("Try it safely")
         } footer: {
-            Text("Adds 7 made-up chats (Mom, Work crew, Sam Lee, Sam Ortiz…). Every member is you: anything Relay sends to them arrives on your own phone. Dana gets your other address, if you give one, to check that a new recipient doesn't bring up a new prompt.")
+            Text("Adds 18 made-up chats (Mom, Work crew, two Sams, a family group in Chinese, an unsaved number…) through the same import as a real sync. Every member is you: anything Relay sends to them arrives on your own phone. Dana gets your other address, if you give one, to check that a new recipient doesn't bring up a new prompt.")
         }
     }
 }

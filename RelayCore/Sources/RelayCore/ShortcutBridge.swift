@@ -76,12 +76,17 @@ public enum ShortcutBridge {
 
     /// The messages to store from what the Shortcut read: on the first sync, the newest
     /// `perChat` of each of the `chats` most recent chats; after that, all of them.
+    /// The Shortcut looks up members for the chats it counts as the most recent, and a
+    /// chat Relay rejects (no name) still uses up one of those, so the chats that came
+    /// with members are the ones kept: every kept chat then has numbers to send to.
     public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
         guard let w = try load(Window.self, "sync.window", store), let perChat = w.perChat else { return messages }
         let byChat = Dictionary(grouping: messages, by: \.conversationID).values
             .map { $0.sorted { $0.date > $1.date } }
             .sorted { $0[0].date > $1[0].date }
-        return byChat.prefix(w.chats ?? byChat.count)
+        let withMembers = byChat.filter { $0.contains { !$0.participants.isEmpty } }
+        let pool = withMembers.isEmpty ? byChat : withMembers
+        return pool.prefix(w.chats ?? pool.count)
             .flatMap { $0.prefix(perChat) }
             .sorted { $0.date < $1.date }
     }

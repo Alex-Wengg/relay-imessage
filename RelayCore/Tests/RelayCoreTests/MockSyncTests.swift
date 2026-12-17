@@ -1,0 +1,112 @@
+import XCTest
+@testable import RelayCore
+
+/// Replays Fixtures/mock_payloads.json, made-up syncs in the exact shape the Shortcut
+/// sends on iOS 27.3, through the same code a real sync runs.
+final class MockSyncTests: XCTestCase {
+    var file: MockPayloads.File!
+    var store: MessageStore!
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUpWithError() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Fixtures/mock_payloads.json").standardized
+        file = try MockPayloads.load(Data(contentsOf: url))
+        store = try MessageStore.inMemory()
+    }
+
+    /// What ImportMessagesIntent does with one run's text.
+    @discardableResult
+    func sync(_ messages: [[String: Any]], at time: Date) throws -> (ImportResult, ImportPayload.Parsed) {
+        _ = try ShortcutBridge.nextWindow(store: store, now: time)
+        let parsed = ImportPayload.parse([MockPayloads.render(messages, now: time)], ownerNames: [file.ownerName, file.ownerNumber])
+        let kept = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
+        let result = try store.importMessages(kept, rejected: parsed.rejected.count, source: "shortcut")
+        try ShortcutBridge.finishImport(store: store)
+        return (result, parsed)
+    }
+
+    func chat(_ name: String) throws -> Conversation {
+        try XCTUnwrap(store.conversations().first { $0.name == name }, "no chat named \(name)")
+    }
+
+    func testFirstImport() throws {
+        let (result, parsed) = try sync(file.firstImport, at: now)
+
+        // The group with no name can't be told apart from other chats: rejected, not merged.
+        XCTAssertEqual(parsed.rejected.count, 2)
+        // The Shortcut looked up members for the 15 newest chats, the nameless group among
+        // them: the other 14 are kept, each the newest 10 at most, each with a number.
+        let chats = try store.conversations()
+        XCTAssertEqual(chats.count, ShortcutBridge.firstChats - 1)
+        for c in chats {
+            XCTAssertFalse(c.participants.compactMap(\.handle).isEmpty, "\(c.name) has no number")
+        }
+        XCTAssertNil(chats.first { $0.name == "Dentist Office" }, "older than the 15 the Shortcut looked up")
+        XCTAssertEqual(result.inserted, try store.stats().messages)
+
+        // Your own texts: from is empty.
+        let mom = try chat("Mom")
+        let momMessages = try store.messages(conversationID: mom.id, limit: 50)
+        XCTAssertEqual(momMessages.count, 10)
+        XCTAssertTrue(momMessages.contains { $0.isFromMe } && momMessages.contains { !$0.isFromMe })
+        XCTAssertTrue(try store.messages(conversationID: chat("+1 (555) 010-0000").id, limit: 5).allSatisfy(\.isFromMe))
+
+        // Groups, an unsaved number, two numbers for one person, an email-only contact.
+        let family = try chat("家人")
+        XCTAssertTrue(family.isGroup)
+        XCTAssertEqual(Set(family.participants.compactMap(\.name)), ["妈妈", "爸爸"])
+        XCTAssertTrue(try chat("Work crew").isGroup)
+        XCTAssertFalse(try chat("Mom").isGroup)
+        XCTAssertEqual(try chat("+1 (416) 555-0142").participants.first?.handle, "+14165550142")
+        XCTAssertEqual(try chat("Grandpa Joe").participants.first?.handle, "+15550100051", "the first of two numbers")
+        XCTAssertEqual(try chat("Dana Whitfield").participants.first?.handle, "dana@example.com")
+
+        // Text comes through exactly: emoji, quotes, new lines, a backslash; a photo with no text.
+        let jose = try store.messages(conversationID: chat("José 🌮").id, limit: 5).map(\.text)
+        XCTAssertTrue(jose.contains("he said \"bring salsa\"\nand chips \\ whatever"))
+        XCTAssertTrue(try store.messages(conversationID: chat("Nina Alvarez").id, limit: 5).contains { $0.text.isEmpty })
+    }
+
+    func testTheSameMessagesReadAgainAreDuplicates() throws {
+        let (first, _) = try sync(file.firstImport, at: now)
+        // A rerun of the first sync reads the same messages a little later.
+        _ = try store.setState("sync.window", nil)
+        let again = ImportPayload.parse([MockPayloads.render(file.firstImport, now: now)], ownerNames: [file.ownerName])
+        let result = try store.importMessages(again.messages, source: "shortcut")
+        XCTAssertEqual(result.inserted, again.messages.count - first.inserted, "only the chats past the cap are new")
+        XCTAssertEqual(result.duplicates, first.inserted)
+    }
+
+    func testLaterSyncs() throws {
+        try sync(file.firstImport, at: now)
+        let before = try store.stats().messages
+
+        // Mom texts twice, Priya (new) texts once, and the overlap re-reads three.
+        let later = now.addingTimeInterval(file.laterSyncs[0].atMinutes * 60)
+        let (result, _) = try sync(file.laterSyncs[0].messages, at: later)
+        XCTAssertEqual(result.duplicates, 3)
+        XCTAssertEqual(result.inserted, 3)
+        XCTAssertEqual(try store.stats().messages, before + 3)
+        XCTAssertEqual(try store.messages(conversationID: chat("Mom").id, limit: 1).first?.text, "dad is making ribs")
+        let priya = try chat("Priya Shah")
+        XCTAssertEqual(priya.participants.first?.handle, "+15550100201", "a new person comes with a number")
+
+        // Renamed in Contacts: chats are keyed by display name, so this is a new chat.
+        try sync(file.laterSyncs[1].messages, at: now.addingTimeInterval(file.laterSyncs[1].atMinutes * 60))
+        XCTAssertNotEqual(try chat("Samuel Lee").id, try chat("Sam Lee").id)
+    }
+
+    func testATextRelaySentIsStoredOnceWhenItSyncsBack() throws {
+        try sync(file.firstImport, at: now)
+        let mom = try chat("Mom")
+        let item = try store.enqueue(conversationID: mom.id, text: "running 10 late", now: now)
+        try store.markSent(outboxID: item.id, messageGUID: nil, at: now)
+        let count = try store.messages(conversationID: mom.id, limit: 50).count
+
+        let echo: [[String: Any]] = [["text": "running 10 late", "minutes_ago": -0.1, "from": "", "chatId": "", "chatName": "Mom", "members": ""]]
+        let (result, _) = try sync(echo, at: now.addingTimeInterval(30))
+        XCTAssertEqual(result.reconciled, 1)
+        XCTAssertEqual(try store.messages(conversationID: mom.id, limit: 50).count, count, "not stored twice")
+    }
+}
