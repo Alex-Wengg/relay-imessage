@@ -276,7 +276,7 @@ if only == nil || only == "recipients" {
         ("tell sam lee coffee is still on", "samlee"),
         ("tell sam ortiz tuesday works", "samortiz"),
         ("tell dana i'll send my availability tonight", "dana"),
-        ("reply to sam", nil),                           // two Sams
+        ("reply to sam", "samlee"),                      // two Sams: the one who texted last
         ("let dan know i pushed the fix", nil),          // Dan Kim: only in the work group; not Dana
         ("ask maya if she's coming sunday", nil),        // only in the brunch group
         ("tell priya the deck is ready", nil),           // only in the work group
@@ -731,7 +731,7 @@ if only == nil || only == "loop" {
     let cases: [(String, [String?])] = [
         ("tell mom i'm running 10 min late", ["Mom"]),
         ("tell the work crew standup moved to 11", ["Work crew"]),
-        ("text sam i'll be there at 6", [nil]),                        // two Sams
+        ("text sam i'll be there at 6", ["Sam Lee"]),                  // two Sams: a draft for the one you text most
         ("tell grandpa joe thanks for the card", ["Grandpa Joe"]),     // two numbers: the first
         ("tell jose i'm bringing salsa", ["José 🌮"]),                 // accent and emoji in the name
         ("text marco i'm in for thursday", ["+1 (416) 555-0142", nil]), // unsaved number

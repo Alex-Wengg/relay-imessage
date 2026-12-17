@@ -125,7 +125,8 @@ public final class Agent {
         // 1. Resolve the conversation on the device.
         let conversations = (try? store.conversations(limit: 1000)) ?? []
         let aliases = (try? store.aliases()) ?? [:]
-        var resolution = Resolver(conversations: conversations, aliases: aliases).resolve(request)
+        let resolver = Resolver(conversations: conversations, aliases: aliases)
+        var resolution = resolver.resolve(request)
         // "Reply to that", "let them know…": no name, so the text that came in last, the
         // notification the user just saw. It's sent like any text to a named chat.
         var latest = false
@@ -136,8 +137,25 @@ public final class Agent {
                                                                              reasons: ["newest text to you"])], confident: true)
             latest = true
         }
+        // Two people with one name ("reply to sam"): pick, don't ask. A reply or a question
+        // goes to the one who texted last, the notification the user just saw. A new text
+        // goes to the one they text most, as a draft: a wrong pick costs a tap, not a send.
+        var picked: String?
+        var guessed = false
+        let same = resolver.samePerson(resolution, request: request)
+        if !same.isEmpty {
+            let replying = Resolver.isReply(request) || Resolver.isQuestion(request)
+            let pick = replying ? newestToUser(same) : textedMost(same)
+            let who = Resolver.recipientWord(Resolver.tokens(request)) ?? ""
+            picked = "\(same.count) chats are with someone called \"\(who)\": this is the one "
+                + (replying ? "who texted the user last." : "the user texts most.")
+            guessed = !replying
+            resolution = Resolver.Resolution(candidates: [Resolver.Candidate(conversation: pick, score: Resolver.confidentScore,
+                                                                             reasons: [replying ? "texted you last" : "you text most"])],
+                                             confident: true)
+        }
         result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
-        result.resolvedConfidently = resolution.confident
+        result.resolvedConfidently = resolution.confident && !guessed
         let resolved = resolution.confident ? resolution.top?.conversation : nil
         result.conversation = resolved
         let question = Resolver.isQuestion(request)
@@ -148,7 +166,7 @@ public final class Agent {
         let guide = topRegister.flatMap { Register.guide($0, store: store) }
         let system = Self.systemPrompt + (topRegister.map { Register.voiceSection($0, guide: guide) } ?? "")
         var messages: [ChatMessage] = [.system(system),
-                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister, latest: latest))]
+                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister, latest: latest, picked: picked))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -178,7 +196,7 @@ public final class Agent {
                         "error": "nothing was sent: the request is a question about the chats, not a request to text anyone",
                         "hint": "answer the question to the user in one or two short sentences, as plain text"])))
                 } else if call.name == RelayTools.sendMessage {
-                    if let done = await handleSend(call, request: request, resolved: resolved, result: &result, messages: &messages) {
+                    if let done = await handleSend(call, request: request, resolved: guessed ? nil : resolved, result: &result, messages: &messages) {
                         return finish(done, start)
                     }
                 } else {
@@ -282,7 +300,7 @@ public final class Agent {
     // MARK: Prompt
 
     func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil,
-                latest: Bool = false) -> String {
+                latest: Bool = false, picked: String? = nil) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE MMM d, h:mm a"
@@ -306,6 +324,7 @@ public final class Agent {
             if latest {
                 out += "The request names no one, so this is the chat with the newest text to the user, the one they just saw: \"that\", \"them\", \"this guy\" and the like mean this chat.\n"
             }
+            if let picked { out += picked + "\n" }
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
             out += "\nHow the user texts in this chat:\n\(style.render())\n"
@@ -344,6 +363,21 @@ public final class Agent {
             }
         }
         return out
+    }
+
+    /// The chat with the newest text to the user.
+    private func newestToUser(_ chats: [Conversation]) -> Conversation {
+        let ids = ((try? store.latestIncoming(limit: 1000)) ?? []).map(\.conversationID)
+        return ids.lazy.compactMap { id in chats.first { $0.id == id } }.first ?? chats[0]
+    }
+
+    /// The chat with the most of the user's texts; on a tie, the one active last.
+    private func textedMost(_ chats: [Conversation]) -> Conversation {
+        let ranked = chats.map { c -> (Conversation, Int, Date) in
+            let ms = (try? store.messages(conversationID: c.id, limit: 200)) ?? []
+            return (c, ms.filter(\.isFromMe).count, ms.map(\.date).max() ?? .distantPast)
+        }
+        return ranked.max { ($0.1, $0.2) < ($1.1, $1.2) }!.0
     }
 
     private func describe(_ c: Conversation) -> String {

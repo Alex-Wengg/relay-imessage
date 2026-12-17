@@ -194,6 +194,21 @@ public struct Resolver {
         return pointers.contains(who) ? nil : who
     }
 
+    /// Two or more 1:1 chats the request's name fits equally ("reply to sam" with Sam Lee
+    /// and Sam Ortiz), when that tie is why the match isn't confident. Empty otherwise.
+    public func samePerson(_ resolution: Resolution, request: String) -> [Conversation] {
+        guard !resolution.confident, let top = resolution.top, top.score >= Self.confidentScore,
+              let who = Self.recipientWord(Self.tokens(request)) else { return [] }
+        let tied = resolution.candidates.filter { top.score - $0.score < Self.confidentMargin }.map(\.conversation)
+        guard tied.count >= 2, tied.allSatisfy({ !$0.isGroup && fits(who, $0) }) else { return [] }
+        return tied
+    }
+
+    /// "Reply to sam", "text sam back", "answer jordan": an answer to their last text.
+    public static func isReply(_ request: String) -> Bool {
+        !Set(tokens(request)).isDisjoint(with: ["reply", "respond", "answer", "back"])
+    }
+
     /// Whether the word names this chat: its name or a nickname of it, one letter off, an
     /// alias, a relationship ("mother" for Mom), a group word for a group, or a group member.
     func fits(_ word: String, _ conv: Conversation) -> Bool {

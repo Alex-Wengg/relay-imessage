@@ -306,6 +306,44 @@ final class AgentTests: XCTestCase {
         return store
     }
 
+    /// Sam Lee (one of your texts) and Sam Ortiz, who texted last.
+    func storeWithTwoSams() throws -> MessageStore {
+        let store = try makeStore()
+        try store.importMessages([IncomingMessage(guid: "x1", conversationID: "sam2", conversationName: "Sam Ortiz",
+                                                  senderName: "Sam Ortiz", isFromMe: false, text: "u coming?",
+                                                  date: Date(timeIntervalSince1970: 1_000_900))], source: "test")
+        return store
+    }
+
+    func testReplyToSamGoesToTheSamWhoTextedLast() async throws {
+        let sender = FakeSender()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("sam2", "yea omw")])])
+        let agent = Agent(store: try storeWithTwoSams(), model: model, sender: sender, now: { Date(timeIntervalSince1970: 1_000_960) })
+        let result = await agent.run(request: "reply to sam")
+        XCTAssertEqual(result.outcome, .sent, result.text)
+        XCTAssertEqual(sender.sent.map(\.conversationID), ["sam2"])
+        XCTAssertTrue(model.calls[0][1].content?.contains("who texted the user last") == true)
+    }
+
+    func testANewTextToSamIsADraftForTheSamYouTextMost() async throws {
+        let sender = FakeSender()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("sam", "ill be there at 6")])])
+        let agent = Agent(store: try storeWithTwoSams(), model: model, sender: sender, now: { Date(timeIntervalSince1970: 1_000_960) })
+        let result = await agent.run(request: "text sam i'll be there at 6")
+        XCTAssertEqual(result.outcome, .draft, result.text)
+        XCTAssertEqual(result.draft?.conversationID, "sam", "Sam Lee: one of your texts, Sam Ortiz none")
+        XCTAssertTrue(sender.sent.isEmpty)
+    }
+
+    func testTwoPeopleOnlyWhenTheNameFitsBoth() throws {
+        let store = try storeWithTwoSams()
+        let resolver = Resolver(conversations: try store.conversations(), aliases: [:])
+        XCTAssertEqual(Set(resolver.samePerson(resolver.resolve("reply to sam"), request: "reply to sam").map(\.id)), ["sam", "sam2"])
+        XCTAssertTrue(resolver.samePerson(resolver.resolve("reply to sam lee"), request: "reply to sam lee").isEmpty, "confident")
+        XCTAssertTrue(resolver.samePerson(resolver.resolve("tell tia the work thing is done"),
+                                          request: "tell tia the work thing is done").isEmpty, "no chat fits tia")
+    }
+
     func testReplyToThatGoesToTheTextThatJustCameIn() async throws {
         let store = try storeWithNewTextFromJohn()
         let sender = FakeSender()
@@ -346,7 +384,7 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(try store.messages(conversationID: "mom").last?.text, long)
     }
 
-    func testAmbiguousRequestCanReadThenDrafts() async throws {
+    func testAGuessedSamCanReadThenDrafts() async throws {
         let store = try makeStore()
         try store.importMessages([IncomingMessage(guid: "x1", conversationID: "sam2", conversationName: "Sam Ortiz",
                                                   senderName: "Sam Ortiz", isFromMe: false, text: "yo",
@@ -358,10 +396,10 @@ final class AgentTests: XCTestCase {
             ModelResponse(text: nil, toolCalls: [sendCall("sam", "yea", id: "s1")]),
         ])
         let agent = Agent(store: store, model: model, sender: sender)
-        let result = await agent.run(request: "reply to sam")
+        let result = await agent.run(request: "text sam yea")
         XCTAssertFalse(result.resolvedConfidently)
         XCTAssertEqual(result.modelCalls, 2)
-        // Not confident about which Sam, so even a short text waits for approval.
+        // A new text to one of two Sams is a guess, so even a short text waits for approval.
         XCTAssertEqual(result.outcome, .draft)
         XCTAssertTrue(sender.sent.isEmpty)
         XCTAssertEqual(result.trace.map(\.name), ["read_conversation", "send_message"])
