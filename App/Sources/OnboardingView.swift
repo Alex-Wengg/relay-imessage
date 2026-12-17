@@ -12,8 +12,9 @@ struct OnboardingView: View {
     @State private var importing = false
     @State private var test = TestState.idle
     @State private var myNumber = ""
+    @StateObject private var voice = VoicePicks()
 
-    enum Step: Int, CaseIterable { case welcome, add, allow, automate, done }
+    enum Step: Int, CaseIterable { case welcome, add, allow, automate, voice, done }
     enum TestState { case idle, running, passed, failed, notificationsOff }
 
     var body: some View {
@@ -140,11 +141,16 @@ struct OnboardingView: View {
             case .idle, .running: EmptyView()
             }
 
+        case .voice:
+            Header(number: 4, title: "Teach Relay your voice",
+                   text: "Relay picked a chat where you text casually and one where you're professional. Change either if it guessed wrong.")
+            VoiceStepView(picks: voice)
+
         case .done:
             Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green).padding(.top, 40)
             Text("You're set").font(.largeTitle.bold())
             Text("Try: \"tell mom I'm running 10 minutes late\".").font(.title3)
-            Text("Short texts to someone Relay is sure about are sent right away. Anything longer is shown to you first.")
+            Text("Casual texts Relay is sure about are sent right away. Professional ones, and anything long, are shown to you first.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -186,7 +192,9 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
                 .disabled(test == .running)
             }
-            Button(test == .passed ? "Continue" : "Skip for now") { step = .done }.padding(.top, 8)
+            Button(test == .passed ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
+        case .voice:
+            Primary("Continue") { voice.save(model); step = .done }
         case .done:
             Primary("Start") { model.onboarded = true }
         }
@@ -211,7 +219,7 @@ private struct Header: View {
     let text: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Step \(number) of 3").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
+            Text("Step \(number) of 4").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
             Text(title).font(.title.bold())
             Text(text).font(.title3).foregroundStyle(.secondary)
         }

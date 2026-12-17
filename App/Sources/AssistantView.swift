@@ -93,6 +93,9 @@ struct ResultView: View {
             case .draft:
                 if let d = result.draft {
                     Label("Draft for \(d.conversationName)", systemImage: "pencil.circle").foregroundStyle(.orange)
+                    if result.register == .professional {
+                        Text("Professional contact: check it before it goes.").font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(d.text).padding(8).background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
                     HStack {
                         Button("Send") { approve(d) }.buttonStyle(.borderedProminent)

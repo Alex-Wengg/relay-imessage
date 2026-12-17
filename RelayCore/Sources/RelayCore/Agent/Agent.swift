@@ -57,6 +57,8 @@ public struct AgentResult: Sendable {
     public var message: String?
     public var draft: Draft?
     public var conversation: Conversation?
+    /// Casual or professional, for the chat the text is for.
+    public var register: Register?
     public var messageGUID: String?
     public var trace: [ToolTraceEntry] = []
     public var timings = AgentTimings()
@@ -206,10 +208,13 @@ public final class Agent {
                 return r
             }
             let words = text.split(whereSeparator: \.isWhitespace).count
-            let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords
+            // A professional chat always gets a draft: a slip there costs more than a tap.
+            let register = Register.of(target, store: store)
+            let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords && register == .casual
             if !autoSend {
                 var r = result
-                r.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: "draft"))
+                r.register = register
+                r.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: register == .professional ? "draft: professional" : "draft"))
                 r.outcome = .draft
                 r.conversation = target
                 r.message = text
@@ -266,7 +271,16 @@ public final class Agent {
         if resolution.confident, let top = resolution.top?.conversation {
             let history = (try? store.messages(conversationID: top.id, limit: config.historyCount)) ?? []
             let chatForStyle = (try? store.messages(conversationID: top.id, limit: 200)) ?? history
-            let style = StyleProfile.build(chat: chatForStyle, global: global)
+            let register = Register.of(top, store: store)
+            let mineHere = chatForStyle.filter { $0.isFromMe && !$0.text.isEmpty }.count
+            // Little history here: the voice comes from the chat the user picked for this
+            // register (a friend's chat, a recruiter's), not from all their texts.
+            var voice = global
+            if mineHere < 3, let ref = Register.reference(register, store: store), ref.id != top.id {
+                let refMine = ((try? store.messages(conversationID: ref.id, limit: 200)) ?? []).filter(\.isFromMe)
+                if !refMine.isEmpty { voice = refMine }
+            }
+            let style = StyleProfile.build(chat: chatForStyle, global: voice)
             out += "Conversation (matched on this phone): id \"\(top.id)\"; \(describe(top))\n"
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
@@ -274,6 +288,9 @@ public final class Agent {
             let examples = style.examples(config.exampleCount)
             if !examples.isEmpty {
                 out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
+            }
+            if register == .professional, !question {
+                out += "\nThis is a professional contact: keep the text polished: full sentences, correct capitalization and punctuation, no slang\(mineHere >= 3 ? "" : ", no emoji"). Follow the user's own texts in this chat for everything else.\n"
             }
             out += question
                 ? "\nThe request is a question about this chat: answer it in one or two short sentences, as plain text. Don't send anything."

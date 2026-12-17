@@ -1,0 +1,203 @@
+import RelayCore
+import SwiftUI
+
+/// The two chats whose texts are the user's voices: one casual (a friend, Mom), one
+/// professional (a recruiter, a client). Relay guesses both; the user can change either.
+@MainActor final class VoicePicks: ObservableObject {
+    @Published private(set) var casual: Conversation?
+    @Published private(set) var professional: Conversation?
+    @Published private(set) var cards: [Register: [String]] = [:]
+    @Published private(set) var counts: [Register: Int] = [:]
+    @Published var previews: [Register: String] = [:]
+    @Published var previewing = false
+    @Published var previewError: String?
+    private var loaded = false
+
+    static let previewRequest = "running 10 min late"
+
+    /// The saved picks, or Relay's guesses when there are none.
+    func load(_ model: AppModel) {
+        guard !loaded else { return }
+        loaded = true
+        let guess = Register.guess(store: model.store)
+        set(.casual, Register.reference(.casual, store: model.store) ?? guess.casual, model)
+        set(.professional, Register.reference(.professional, store: model.store) ?? guess.professional, model)
+    }
+
+    func conversation(_ r: Register) -> Conversation? { r == .casual ? casual : professional }
+
+    func set(_ r: Register, _ conv: Conversation?, _ model: AppModel) {
+        if r == .casual { casual = conv } else { professional = conv }
+        let mine = texts(r, model)
+        cards[r] = Register.card(mine)
+        counts[r] = mine.count
+        previews = [:]
+    }
+
+    func save(_ model: AppModel) {
+        try? Register.setReferences(casual: casual?.id, professional: professional?.id, store: model.store)
+    }
+
+    /// The user's own texts in the picked chat, newest first.
+    func texts(_ r: Register, _ model: AppModel) -> [String] {
+        guard let c = conversation(r) else { return [] }
+        let msgs = (try? model.store.messages(conversationID: c.id, limit: 200)) ?? []
+        return msgs.reversed().filter { $0.isFromMe }.map(\.text)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// The same text in both voices. Up to 8 of the user's texts from each picked chat
+    /// go to the model, with zero data retention.
+    func runPreview(_ model: AppModel) async {
+        guard let client = model.makeModelClient() else {
+            previewError = "Add an OpenRouter key in Setup to see this."
+            return
+        }
+        previewing = true
+        previewError = nil
+        defer { previewing = false }
+        let casualTexts = texts(.casual, model), proTexts = texts(.professional, model)
+        do {
+            async let c = Register.preview(Self.previewRequest, register: .casual, examples: casualTexts, model: client)
+            async let p = Register.preview(Self.previewRequest, register: .professional, examples: proTexts, model: client)
+            previews = try await [.casual: c, .professional: p]
+        } catch {
+            previewError = "Couldn't reach the model: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Pick (or confirm) the casual and professional chats, see what Relay learned from
+/// each, and the same text written both ways.
+struct VoiceStepView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var picks: VoicePicks
+    /// Called after the user changes a pick (settings save right away; setup saves on Continue).
+    var onPick: () -> Void = {}
+    @State private var choosing: Register?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if model.conversations.isEmpty {
+                Text("No chats yet. Once Relay has imported your chats, pick them in Setup → Your voice.")
+                    .foregroundStyle(.secondary)
+            } else {
+                VoiceCard(register: .casual, picks: picks) { choosing = .casual }
+                VoiceCard(register: .professional, picks: picks) { choosing = .professional }
+                preview
+            }
+        }
+        .onAppear { picks.load(model) }
+        .sheet(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } })) {
+            if let r = choosing {
+                ChatPicker(register: r, selected: picks.conversation(r)) { conv in
+                    picks.set(r, conv, model)
+                    onPick()
+                    choosing = nil
+                }
+            }
+        }
+    }
+
+    @ViewBuilder var preview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("“\(VoicePicks.previewRequest)”, both ways").font(.headline)
+            if picks.previews.isEmpty {
+                Button(picks.previewing ? "Writing…" : "Show me") { Task { await picks.runPreview(model) } }
+                    .buttonStyle(.bordered).disabled(picks.previewing)
+                Text("Sends up to 8 of your texts from each chat to the model. Nothing is kept.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Register.allCases, id: \.self) { r in
+                if let text = picks.previews[r] {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("To \(picks.conversation(r)?.name ?? (r == .casual ? "a friend" : "a recruiter"))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(text).padding(10).background(.blue.opacity(0.15), in: .rect(cornerRadius: 14))
+                    }
+                }
+            }
+            if let e = picks.previewError { Text(e).font(.caption).foregroundStyle(.red) }
+        }
+    }
+}
+
+private struct VoiceCard: View {
+    let register: Register
+    @ObservedObject var picks: VoicePicks
+    let change: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(register == .casual ? "Casual" : "Professional").font(.caption.weight(.semibold))
+                        .foregroundStyle(register == .casual ? .green : .indigo)
+                    Text(picks.conversation(register)?.name ?? "None").font(.title3.bold())
+                }
+                Spacer()
+                Button("Change", action: change).buttonStyle(.bordered)
+            }
+            if picks.conversation(register) == nil {
+                Text(register == .professional
+                     ? "No professional chats found. Relay will write professional texts in your voice, cleaned up."
+                     : "Pick a chat where you text casually.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if let card = picks.cards[register], !card.isEmpty {
+                Text(card.joined(separator: " · ")).font(.subheadline)
+                Text("From \(picks.counts[register] ?? 0) of your texts").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("None of your texts in this chat yet.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(register == .casual ? "Casual chats: short texts send right away." : "Professional chats: always a draft for you to check.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(.gray.opacity(0.1), in: .rect(cornerRadius: 14))
+    }
+}
+
+private struct ChatPicker: View {
+    @EnvironmentObject var model: AppModel
+    let register: Register
+    let selected: Conversation?
+    let pick: (Conversation?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if register == .professional {
+                    Button("None") { pick(nil) }
+                }
+                ForEach(model.conversations.filter { $0.id != "setup-test" }) { c in
+                    Button { pick(c) } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(c.name).foregroundStyle(.primary)
+                                Text("\(c.messageCount) messages").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if c.id == selected?.id { Image(systemName: "checkmark").foregroundStyle(.blue) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(register == .casual ? "Casual chat" : "Professional chat")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+/// Setup → Your voice: the same picks, saved as soon as they change.
+struct VoiceSettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @StateObject private var picks = VoicePicks()
+
+    var body: some View {
+        ScrollView {
+            VoiceStepView(picks: picks) { picks.save(model) }.padding()
+        }
+        .navigationTitle("Your voice")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
