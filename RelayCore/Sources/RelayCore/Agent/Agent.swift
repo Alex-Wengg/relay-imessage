@@ -166,6 +166,16 @@ public final class Agent {
         let kind = Resolver.kind(request)
         result.kind = kind
 
+        // A reply that says nothing to write, to a chat where the user's text is already the
+        // newest: nothing new from them to answer. Asking beats answering the same text twice.
+        if kind == .reply, let c = resolved, !resolver.hasContent(request, for: c),
+           let last = (try? store.messages(conversationID: c.id, limit: 1))?.last, last.isFromMe {
+            result.outcome = .reply
+            result.text = "Nothing new \(c.isGroup ? "in" : "from") \(c.name) since your “\(last.text)”. What should I say?"
+            result.trace.append(ToolTraceEntry(name: "check", status: "held: nothing new to answer"))
+            return finish(result, start)
+        }
+
         // 2. One fresh prompt with everything the model needs.
         // A chat with enough of the user's texts shows their voice there. A quiet one (or no
         // clear chat) gets both voice guides in the system prompt, and the model decides which fits.

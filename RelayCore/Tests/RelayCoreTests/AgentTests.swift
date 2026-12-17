@@ -289,6 +289,39 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(prompt.contains("This is a reply to their newest text: [") && prompt.contains("John Park: you coming?"), prompt)
     }
 
+    func testReplyToThatTwiceAsksTheSecondTime() async throws {
+        let store = try storeWithNewTextFromJohn()
+        let sender = FakeSender()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "yea omw")])])
+        let first = await Agent(store: store, model: model, sender: sender).run(request: "reply to that")
+        XCTAssertEqual(first.outcome, .sent)
+        let second = await Agent(store: store, model: model, sender: sender).run(request: "reply to that")
+        XCTAssertEqual(second.outcome, .reply)
+        XCTAssertEqual(second.text, "Nothing new from John Park since your “yea omw”. What should I say?")
+        XCTAssertEqual(model.calls.count, 1, "no model call the second time")
+        XCTAssertEqual(sender.sent.map(\.text), ["yea omw"], "sent once")
+    }
+
+    func testAReplyThatSaysWhatToWriteStillSends() async throws {
+        let store = try makeStore() // the user's "yea after 7" is the newest in Sam's chat
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("sam", "see u at 8")])])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "reply to sam say see you at 8")
+        XCTAssertEqual(result.outcome, .sent)
+    }
+
+    func testWhetherAReplySaysWhatToWrite() throws {
+        let store = try makeStore()
+        let resolver = Resolver(conversations: try store.conversations(limit: 100), aliases: [:])
+        let sam = try XCTUnwrap(store.conversation(id: "sam")), work = try XCTUnwrap(store.conversation(id: "work"))
+        for r in ["reply to sam", "respond to this guy", "reply to that for me", "AI respond to him", "reply back to sam lee"] {
+            XCTAssertFalse(resolver.hasContent(r, for: sam), r)
+        }
+        XCTAssertFalse(resolver.hasContent("reply to the work crew", for: work))
+        for r in ["reply to sam say see you at 8", "reply to sam ok", "tell him yes"] {
+            XCTAssertTrue(resolver.hasContent(r, for: sam), r)
+        }
+    }
+
     func testANewTextSaysSo() async throws {
         let store = try makeStore()
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "running late")])])
