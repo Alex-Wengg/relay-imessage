@@ -90,6 +90,8 @@ public struct OutboxItem: Identifiable, Hashable, Sendable {
     public var sentAt: Date?
     public var messageGUID: String?
     public var error: String?
+    /// Set for a text to exact numbers outside any synced chat: setup's test text to yourself.
+    public var recipients: [String]? = nil
 }
 
 extension String {

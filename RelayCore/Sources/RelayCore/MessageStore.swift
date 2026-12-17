@@ -51,7 +51,8 @@ public final class MessageStore: @unchecked Sendable {
           created_at REAL NOT NULL,
           sent_at REAL,
           message_guid TEXT,
-          error TEXT
+          error TEXT,
+          recipients TEXT
         );
         CREATE TABLE IF NOT EXISTS aliases(
           alias TEXT PRIMARY KEY,
@@ -69,6 +70,9 @@ public final class MessageStore: @unchecked Sendable {
           note TEXT
         );
         """)
+        // Databases made before a column existed get it added.
+        let outboxColumns = try db.query("PRAGMA table_info(outbox)").compactMap { $0["name"]?.string }
+        if !outboxColumns.contains("recipients") { try db.execute("ALTER TABLE outbox ADD COLUMN recipients TEXT") }
     }
 
     // MARK: Import
@@ -269,15 +273,16 @@ public final class MessageStore: @unchecked Sendable {
 
     /// Records a message the agent is about to send, and shows it in the conversation at
     /// once under a provisional ID, so a read right after a send includes it.
-    public func enqueue(conversationID: String, text: String, now: Date = Date()) throws -> OutboxItem {
+    public func enqueue(conversationID: String, text: String, now: Date = Date(), recipients: [String]? = nil) throws -> OutboxItem {
         try queue.sync {
             let id = UUID().uuidString
+            let to: Database.Value = recipients.map { .text(String(decoding: (try? JSONEncoder().encode($0)) ?? Data(), as: UTF8.self)) } ?? .null
             try db.transaction {
-                try db.run("INSERT INTO outbox(id, conversation_id, text, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
-                           [.text(id), .text(conversationID), .text(text), .double(now.timeIntervalSince1970)])
+                try db.run("INSERT INTO outbox(id, conversation_id, text, status, created_at, recipients) VALUES (?, ?, ?, 'pending', ?, ?)",
+                           [.text(id), .text(conversationID), .text(text), .double(now.timeIntervalSince1970), to])
             }
             return OutboxItem(id: id, conversationID: conversationID, text: text, status: .pending,
-                              createdAt: now, sentAt: nil, messageGUID: nil, error: nil)
+                              createdAt: now, sentAt: nil, messageGUID: nil, error: nil, recipients: recipients)
         }
     }
 
@@ -292,7 +297,9 @@ public final class MessageStore: @unchecked Sendable {
                 let guid = messageGUID?.nonEmpty ?? "local:\(outboxID)"
                 try db.run("UPDATE outbox SET status = 'sent', sent_at = ?, message_guid = ?, error = NULL WHERE id = ?",
                            [.double(date.timeIntervalSince1970), .text(guid), .text(outboxID)])
-                if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(guid)]).isEmpty {
+                // A text to exact numbers belongs to no synced chat; the sync brings it in.
+                let toNumbers = row["recipients"]?.string != nil
+                if !toNumbers, try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(guid)]).isEmpty {
                     let m = IncomingMessage(guid: guid, conversationID: conv, isFromMe: true, text: text, date: date)
                     try insert(m, source: "agent", now: Date().timeIntervalSince1970)
                     try db.run("UPDATE conversations SET last_message_at = MAX(COALESCE(last_message_at, 0), ?) WHERE id = ?",
@@ -344,7 +351,8 @@ public final class MessageStore: @unchecked Sendable {
                    status: OutboxStatus(rawValue: row["status"]?.string ?? "") ?? .pending,
                    createdAt: Date(timeIntervalSince1970: row["created_at"]?.double ?? 0),
                    sentAt: row["sent_at"]?.double.map { Date(timeIntervalSince1970: $0) },
-                   messageGUID: row["message_guid"]?.string, error: row["error"]?.string)
+                   messageGUID: row["message_guid"]?.string, error: row["error"]?.string,
+                   recipients: row["recipients"]?.string.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) })
     }
 
     // MARK: Aliases and state

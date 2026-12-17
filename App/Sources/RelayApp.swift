@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     @Published var lastRejected = ""
     @Published var lastCallback = ""
     @Published var syncCallback = SyncCallback.none
+    /// Setup's test text to yourself, once queued.
+    @Published var setupTest: OutboxItem?
     @Published var lastImportAt: Date?
     @Published var automationVerifiedAt: Date?
     @Published var notifications: UNAuthorizationStatus = .notDetermined
@@ -80,6 +82,7 @@ final class AppModel: ObservableObject {
         lastImportAt = date("setup.lastImportAt")
         automationVerifiedAt = date("setup.automationVerifiedAt")
         hasKey = apiKey != nil
+        if let id = setupTest?.id { setupTest = try? store.outboxItem(id: id) }
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             notifications = settings.authorizationStatus
@@ -107,6 +110,17 @@ final class AppModel: ObservableObject {
                         URLQueryItem(name: "x-error", value: "relay://sync-failed"),
                         URLQueryItem(name: "x-cancel", value: "relay://sync-cancelled")]
         if let url = c.url { UIApplication.shared.open(url) }
+    }
+
+    var ownerHandle: String { ((try? store.state("owner.handle")) ?? nil) ?? "" }
+
+    /// The first run: queues a test text to yourself, then runs the shortcut, so it
+    /// sends and imports in one go and Shortcuts asks for every permission now.
+    func startFirstRun(handle: String) {
+        let h = handle.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+        try? store.setState("owner.handle", h)
+        setupTest = h.flatMap { try? ShortcutBridge.queueSetupTest(store: store, to: $0) }
+        runShortcut()
     }
 
     func openShortcutsApp() {

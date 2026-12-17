@@ -79,4 +79,24 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(next.kind, "new", "the gap came back short, so it's closed")
         XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-60 - 300).timeIntervalSince1970, accuracy: 1)
     }
+
+    func testSetupTestTextGoesToYourNumberOnly() throws {
+        let store = try MessageStore.inMemory()
+        let item = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try ShortcutBridge.nextSend(store: store).utf8)) as? [String: Any])
+        XCTAssertEqual(obj["to"] as? [String], ["+1 416 555 0123"])
+        try store.markSent(outboxID: item.id, messageGUID: nil)
+        XCTAssertEqual(try store.outboxItem(id: item.id)?.status, .sent)
+        XCTAssertEqual(try store.stats().messages, 0, "no chat for it until the sync brings it in")
+    }
+
+    func testOldDatabaseGetsTheNewColumn() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("relay-\(UUID().uuidString).sqlite").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let old = try Database(path: path)
+        try old.execute("CREATE TABLE outbox(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL, sent_at REAL, message_guid TEXT, error TEXT)")
+        let store = try MessageStore(path: path)
+        let item = try ShortcutBridge.queueSetupTest(store: store, to: "me@example.com")
+        XCTAssertEqual(try store.outboxItem(id: item.id)?.recipients, ["me@example.com"])
+    }
 }

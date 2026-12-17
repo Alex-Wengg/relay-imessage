@@ -67,6 +67,9 @@ public enum ShortcutBridge {
     /// a partial list, which would start a new group.
     public static func nextSend(store: MessageStore, now: Date = Date()) throws -> String {
         while let item = try store.claimNextPending(now: now) {
+            if let to = item.recipients, !to.isEmpty {
+                return encode(["id": item.id, "text": item.text, "to": to])
+            }
             guard let conv = try store.conversation(id: item.conversationID) else {
                 try store.markFailed(outboxID: item.id, error: "that chat isn't in Relay any more")
                 continue
@@ -80,6 +83,14 @@ public enum ShortcutBridge {
             return encode(["id": item.id, "text": item.text, "to": conv.participants.compactMap(\.handle)])
         }
         return none
+    }
+
+    /// Setup's test text to yourself. Sending it during the first run makes Shortcuts ask
+    /// for every permission then, so none pops up later when Relay sends for real.
+    @discardableResult
+    public static func queueSetupTest(store: MessageStore, to handle: String, now: Date = Date()) throws -> OutboxItem {
+        try store.enqueue(conversationID: "setup-test", text: "Relay is set up ✓ This text checks that Relay can send for you.",
+                          now: now, recipients: [handle])
     }
 
     /// Waits for the Shortcut to report a text sent or failed.

@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @State private var leftToAdd = false
     @State private var importing = false
     @State private var test = TestState.idle
+    @State private var myNumber = ""
 
     enum Step: Int, CaseIterable { case welcome, add, allow, automate, done }
     enum TestState { case idle, running, passed, failed, notificationsOff }
@@ -35,6 +36,7 @@ struct OnboardingView: View {
             if phase == .active, step == .add, leftToAdd { step = .allow }
         }
         .onChange(of: model.syncCallback) { _, _ in importing = false }
+        .onAppear { if myNumber.isEmpty { myNumber = model.ownerHandle } }
     }
 
     // MARK: Steps
@@ -61,13 +63,28 @@ struct OnboardingView: View {
                                 "Tap **Add Shortcut**, then come back to Relay."])
 
         case .allow:
-            Header(number: 2, title: "Let it read your messages",
-                   text: "Relay opens Shortcuts to run the import once, then comes back by itself.")
-            Text("Shortcuts will ask to share your messages with Relay. Tap **Always Allow** each time; it asks only this once.")
+            Header(number: 2, title: "Allow reading and sending",
+                   text: "Relay opens Shortcuts once to import your messages and send you one test text, then comes back by itself.")
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Your phone number", text: $myNumber)
+                    .textContentType(.telephoneNumber)
+                    .keyboardType(.phonePad)
+                    .textFieldStyle(.roundedBorder)
+                Text(myNumber.isEmpty
+                     ? "Without it, Shortcuts will ask once more the first time Relay sends a text."
+                     : "The test text makes Shortcuts ask for sending now, so it never interrupts you later.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Shortcuts will ask to share your messages with Relay and to send a text. Tap **Always Allow** each time; it asks only this once.")
             PromptPreview()
             switch model.syncCallback {
             case .success:
                 Result(ok: true, text: "Imported \(model.stats.messages) messages from \(model.stats.conversations) chats.")
+                switch model.setupTest?.status {
+                case .sent?: Result(ok: true, text: "Sent you a test text.")
+                case .failed?: Result(ok: false, text: "The test text wasn't sent: \(model.setupTest?.error ?? "unknown error").")
+                default: EmptyView()
+                }
             case .failed(let message):
                 Result(ok: false, text: message)
                 if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
@@ -127,9 +144,9 @@ struct OnboardingView: View {
             if model.syncCallback == .success {
                 Primary("Continue") { step = .automate }
             } else {
-                Primary(importing ? "Waiting for Shortcuts…" : "Start import") {
+                Primary(importing ? "Waiting for Shortcuts…" : "Start") {
                     importing = true
-                    model.runShortcut()
+                    model.startFirstRun(handle: myNumber)
                 }
                 .disabled(importing)
             }
@@ -253,7 +270,7 @@ private struct Recovery: View {
             Instruction(items: ["Open **Shortcuts** and press and hold **Relay Messages**.",
                                 "Tap **Details**, then **Privacy**.",
                                 "Allow **Messages** and **Relay**, or tap **Reset Privacy**.",
-                                "Come back and tap **Start import** again."])
+                                "Come back and tap **Start** again."])
             Button("Open Shortcuts") { model.openShortcutsApp() }.buttonStyle(.bordered)
         }
         .padding()

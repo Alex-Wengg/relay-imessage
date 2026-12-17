@@ -24,7 +24,8 @@ struct ImportMessagesIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let store = AppStore.shared
         let items = messages ?? []
-        let owner = (try? store.state("owner.names"))?.split(separator: "\n").map(String.init) ?? []
+        var owner = (try? store.state("owner.names"))?.split(separator: "\n").map(String.init) ?? []
+        if let handle = try? store.state("owner.handle") { owner.append(handle) }
         let parsed = ImportPayload.parse(items, ownerNames: Set(owner))
         // A few raw items stay on the device so Setup can show what the Shortcut sent.
         try? store.setState("debug.lastPayload", items.prefix(3).joined(separator: "\n\n"))
