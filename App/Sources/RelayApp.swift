@@ -12,6 +12,9 @@ struct RelayApp: App {
             RootView()
                 .environmentObject(model)
                 .onOpenURL { model.handle(url: $0) }
+                #if DEBUG
+                .task { model.runLaunchMock() }
+                #endif
         }
     }
 }
@@ -127,6 +130,34 @@ final class AppModel: ObservableObject {
         try SampleChats.receive(text: text, from: sender, chat: chat, json: json, store: store, mine: ownerHandle)
         reload()
     }
+
+    #if DEBUG
+    /// Mock data from a Mac, for testing: launch Relay with `-relayMock reset` (fresh mock
+    /// chats plus the whole scenario), `-relayMock add` (mock chats only) or `-relayMock remove`:
+    ///   xcrun devicectl device process launch --device <id> --terminate-existing dev.alexwengg.relay -relayMock reset
+    func runLaunchMock() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-relayMock"), i + 1 < args.count, !ownerHandle.isEmpty else { return }
+        let second = UserDefaults.standard.string(forKey: "relay.sampleSecond") ?? ""
+        do {
+            switch args[i + 1] {
+            case "remove":
+                removeSamples()
+            case "add":
+                if !hasSamples { try addSamples(second: second) }
+            case "reset":
+                removeSamples()
+                try addSamples(second: second)
+                try deliverMock(mockScenario().map(\.message))
+            default:
+                return
+            }
+            relayLog.notice("launch mock: \(args[i + 1], privacy: .public)")
+        } catch {
+            relayLog.error("launch mock failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+    #endif
 
     func mockScenario() throws -> [(delay: Double, message: [String: Any])] {
         guard let json = mockPayloads else { return [] }
