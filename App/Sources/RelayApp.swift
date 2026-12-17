@@ -128,6 +128,13 @@ final class AppModel: ObservableObject {
         if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
     }
 
+    /// Opens the Relay Messages shortcut itself, where its automations' switches are.
+    func openRelayShortcut() {
+        var c = URLComponents(string: "shortcuts://open-shortcut")!
+        c.queryItems = [URLQueryItem(name: "name", value: "Relay Messages")]
+        if let url = c.url { UIApplication.shared.open(url) }
+    }
+
     func openNotificationSettings() {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
     }
@@ -210,7 +217,7 @@ struct SetupView: View {
                     Button("Sync now") { model.runShortcut() }
                 }
                 Check(title: "Automations", ok: model.automationVerifiedAt != nil && !testFailed,
-                      detail: testFailed ? "Didn't run. In Shortcuts → Automation, turn on both Relay Messages automations and set them to Run Immediately."
+                      detail: testFailed ? "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."
                                          : "Sync new texts and send the ones you approve, without opening Shortcuts.") {
                     HStack {
                         Button(testing ? "Testing…" : "Test") {

@@ -123,7 +123,7 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "3"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "4"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 window = relay("GetSyncWindowIntent", version=text(VERSION))
 wdict = get_dictionary(out(window, "Sync Window", as_(TEXT)))
 start, end = uid(), uid()
@@ -164,7 +164,9 @@ def message(*aggs):
 # Looked up once per chat, not per message, and for the window's "chats" most recent chats
 # only (messages come newest first): each member is a Contacts item, and Shortcuts refuses
 # to hand an app hundreds of them ("trying to share 771 Contacts items").
-chat_id = message(prop("conversation"), prop("conversationGUID"), as_(TEXT))
+# Chats are told apart by display name, as Misento does: conversationGUID comes back
+# empty from Find Messages on iOS 27.3.
+chat_id = message(prop("conversation"), prop("displayName"), as_(TEXT))
 check, check_end, room, room_end = uid(), uid(), uid(), uid()
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=check, WFControlFlowMode=0,
     WFInput={"Type": "Variable", "Variable": attachment(SEEN)},

@@ -111,15 +111,15 @@ struct OnboardingView: View {
         case .automate:
             Header(number: 3, title: "Let it run on its own",
                    text: "Two automations keep Relay up to date and send the texts you approve, without opening Shortcuts.")
-            Instruction(items: ["Tap **Open Shortcuts**, then the **Automation** tab.",
-                                "Turn on both **Relay Messages** automations.",
-                                "For each, choose **Run Immediately**.",
+            Instruction(items: ["Tap **Open Shortcut** below. It opens **Relay Messages** in Shortcuts.",
+                                "At the top are its two automations. For each, turn **Enabled** on and **Confirm Before Run** off.",
+                                "Turn **Notify** off too, or you'll see a banner every time it runs.",
                                 "Come back and tap **Test**."])
             Text("The test sends Relay a notification, the same way a real text is handed over. Allow notifications when asked; they only ever say \"Sending your text…\".")
                 .font(.subheadline).foregroundStyle(.secondary)
             switch test {
             case .passed: Result(ok: true, text: "The automation ran. Sending works.")
-            case .failed: Result(ok: false, text: "It didn't run. Check that both automations are on and set to Run Immediately, then test again.")
+            case .failed: Result(ok: false, text: "It didn't run. Check that both automations are Enabled with Confirm Before Run off, then test again.")
             case .notificationsOff:
                 Result(ok: false, text: "Notifications are off for Relay, so it can't hand texts to the shortcut.")
                 Button("Open Settings") { model.openNotificationSettings() }
@@ -160,7 +160,7 @@ struct OnboardingView: View {
             }
         case .automate:
             HStack {
-                Button("Open Shortcuts") { model.openShortcutsApp() }
+                Button("Open Shortcut") { model.openRelayShortcut() }
                     .buttonStyle(.bordered).controlSize(.large).frame(maxWidth: .infinity)
                 Button(test == .running ? "Testing…" : "Test") {
                     test = .running
