@@ -150,7 +150,6 @@ struct ChatPane: View {
 
 struct TryPane: View {
     @EnvironmentObject var lab: Lab
-    private let examples = CoreEval.steps.map(\.command)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -164,10 +163,6 @@ struct TryPane: View {
             }
             .padding(10)
             HStack {
-                Menu("Core samples") {
-                    ForEach(examples, id: \.self) { e in Button(e) { lab.request = e } }
-                }
-                .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
                 Button("Undo all sends") { lab.undoAll() }
                     .disabled(lab.busy != nil || !lab.tries.contains { !$0.undone && !$0.sentIDs.isEmpty })
