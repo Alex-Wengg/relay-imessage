@@ -140,8 +140,26 @@ final class AppModel: ObservableObject {
     func addSamples(second: String) throws {
         guard let json = mockPayloads else { return }
         try SampleChats.install(json: json, store: store, mine: ownerHandle, second: second)
+        try SampleChats.useVoices(store: store, knows: PhoneDictionary.check)
         relayLog.notice("sample chats added")
         reload()
+        Task { await writeMissingGuides() }
+    }
+
+    /// The AI writes the guide for each voice pick that has none yet, in the background.
+    func writeMissingGuides() async {
+        guard let client = makeModelClient() else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for r in Register.allCases {
+                guard let conv = Register.reference(r, store: store), Register.guide(r, store: store) == nil else { continue }
+                let texts = VoicePicks.texts(conv, store)
+                group.addTask { @MainActor in
+                    guard let text = try? await VoicePicks.guide(r, texts, VoicePicks.names(conv), client),
+                          Register.reference(r, store: self.store)?.id == conv.id else { return }
+                    try? Register.setGuide(text, for: r, from: conv.id, store: self.store)
+                }
+            }
+        }
     }
 
     /// A made-up text from anyone, arriving now as a sync would bring it in.

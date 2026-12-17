@@ -77,6 +77,42 @@ public enum SampleChats {
 
     public static func remove(store: MessageStore) throws {
         try store.removeConversations(prefix: prefix)
+        try restoreVoices(store: store)
+    }
+
+    /// While the sample chats are in, the voice picks are two of them (Relay's guess among
+    /// them), so both voices can be tried on made-up chats. The user's own picks and
+    /// guides are kept aside, and come back when the samples go.
+    @discardableResult
+    public static func useVoices(store: MessageStore, knows: (String) -> Bool = { _ in true }) throws
+        -> (casual: Conversation?, professional: Conversation?) {
+        let picks = Register.guess(store: store, knows: knows, samples: true)
+        for r in Register.allCases where try store.state(savedKey(r)) == nil {
+            let ref = try store.state(Register.referenceKey(r))
+            guard ref?.hasPrefix(prefix) != true else { continue }
+            try store.setState(savedKey(r), ref ?? "")
+            try store.setState(savedKey(r) + ".guide", try store.state(Register.guideKey(r)))
+            try store.setState(savedKey(r) + ".guide.from", try store.state(Register.guideSourceKey(r)))
+        }
+        try Register.setReferences(casual: picks.casual?.id, professional: picks.professional?.id, store: store)
+        return picks
+    }
+
+    static func savedKey(_ r: Register) -> String { "sample.saved.voice.\(r.rawValue)" }
+
+    /// Each pick that's still a sample chat goes back to the user's own, with its guide.
+    static func restoreVoices(store: MessageStore) throws {
+        var refs: [Register: String?] = [:]
+        for r in Register.allCases {
+            let now = try store.state(Register.referenceKey(r))
+            let saved = try store.state(savedKey(r))
+            refs[r] = now?.hasPrefix(prefix) == true ? saved?.nonEmpty : now
+            if now?.hasPrefix(prefix) == true, saved != nil {
+                try Register.setGuide(store.state(savedKey(r) + ".guide"), for: r, from: store.state(savedKey(r) + ".guide.from"), store: store)
+            }
+            for suffix in ["", ".guide", ".guide.from"] { try store.setState(savedKey(r) + suffix, nil) }
+        }
+        try Register.setReferences(casual: refs[.casual] ?? nil, professional: refs[.professional] ?? nil, store: store)
     }
 
     static func map(mine: String, second: String?) -> (String) -> String {

@@ -164,7 +164,8 @@ public enum Register: String, Sendable, CaseIterable {
     /// comes from the user's texts in its last 10 messages: the most errors is the
     /// casual pick, the fewest the professional one. Only chats with 3 or more of the
     /// user's texts and someone else in them count, and real chats come before samples.
-    public static func guess(store: MessageStore, knows: (String) -> Bool = { _ in true })
+    /// `samples` picks among the sample chats only.
+    public static func guess(store: MessageStore, knows: (String) -> Bool = { _ in true }, samples: Bool = false)
         -> (casual: Conversation?, professional: Conversation?) {
         struct Rated { var conv: Conversation; var rate: Double; var words: Int }
         var rated: [Rated] = []
@@ -178,7 +179,8 @@ public enum Register: String, Sendable, CaseIterable {
             rated.append(Rated(conv: c, rate: Double(counts.reduce(0) { $0 + $1.errors }) / Double(words), words: words))
         }
         let real = rated.filter { !$0.conv.id.hasPrefix(SampleChats.prefix) }
-        let sorted = (real.isEmpty ? rated : real).sorted { $0.rate != $1.rate ? $0.rate < $1.rate : $0.words > $1.words }
+        let pool = samples ? rated.filter { $0.conv.id.hasPrefix(SampleChats.prefix) } : real.isEmpty ? rated : real
+        let sorted = pool.sorted { $0.rate != $1.rate ? $0.rate < $1.rate : $0.words > $1.words }
         // One chat: casual, since most chats are.
         guard sorted.count >= 2 else { return (sorted.first?.conv, nil) }
         return (sorted.last!.conv, sorted.first!.conv)

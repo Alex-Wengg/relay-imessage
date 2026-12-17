@@ -46,8 +46,12 @@ import SwiftUI
 
     /// The user's own texts in the picked chat, newest first.
     func texts(_ r: Register, _ model: AppModel) -> [String] {
-        guard let c = conversation(r) else { return [] }
-        let msgs = (try? model.store.messages(conversationID: c.id, limit: 200)) ?? []
+        Self.texts(conversation(r), model.store)
+    }
+
+    static func texts(_ conv: Conversation?, _ store: MessageStore) -> [String] {
+        guard let c = conv else { return [] }
+        let msgs = (try? store.messages(conversationID: c.id, limit: 200)) ?? []
         return msgs.reversed().filter { $0.isFromMe }.map(\.text)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
