@@ -90,7 +90,6 @@ struct ChatList: View {
                 Spacer()
                 if let at = c.lastMessageAt { Text(RelativeTime.describe(at, now: Date())).font(.caption).foregroundStyle(.secondary) }
             }
-            if let why = lab.why(c) { Text(why).font(.caption).foregroundStyle(Color.accentColor).lineLimit(1) }
             Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

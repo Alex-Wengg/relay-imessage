@@ -47,22 +47,10 @@ public final class PromptRecorder: ModelClient {
 // MARK: The mock chats
 
 public enum MockChats {
-    /// The mock chats in order of what's special about them: the two voices first. The
-    /// lab's "Important" list.
-    public static let important: [(name: String, why: String)] = [
-        ("Mom", "your casual voice"),
-        ("Dana Whitfield", "your professional voice"),
-        ("Jordan Reyes", "a casual friend"),
-        ("Jonathan Smith", "“johnny” is Jonathan"),
-        ("Tia Brooks", "heavy emoji"),
-        ("Sam Lee", "Two Sams · the one you text most"),
-        ("Sam Ortiz", "Two Sams · texts you after new texts"),
-        ("Work crew", "Group · Priya is only here"),
-        ("Brunch club", "Group · “tell tia brunch…” isn't for it"),
-        ("Grandpa Joe", "A relationship word and a name"),
-        ("+1 (416) 555-0142", "Not in Contacts · “marco”"),
-        ("Coach Ray", "None of your texts"),
-        ("José 🌮", "Emoji in the name · “jose”"),
+    /// The lab's "Important" order: the two voice chats first, then the rest.
+    public static let important = [
+        "Mom", "Dana Whitfield", "Jordan Reyes", "Jonathan Smith", "Tia Brooks", "Sam Lee", "Sam Ortiz",
+        "Work crew", "Brunch club", "Grandpa Joe", "+1 (416) 555-0142", "Coach Ray", "José 🌮",
     ]
 
     /// The number every mock member's texts go to, as on a phone: every member is you.

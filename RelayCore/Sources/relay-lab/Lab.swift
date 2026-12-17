@@ -88,15 +88,12 @@ final class Lab: ObservableObject {
     /// not in it, like a new contact, goes after, newest first).
     var listed: [Conversation] {
         guard sort == .important else { return chats }
-        let rank = Dictionary(MockChats.important.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a })
+        let rank = Dictionary(MockChats.important.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         return chats.enumerated().sorted { a, b in
             (rank[a.element.name] ?? Int.max, a.offset) < (rank[b.element.name] ?? Int.max, b.offset)
         }.map(\.element)
     }
 
-    func why(_ c: Conversation) -> String? {
-        sort == .important ? MockChats.important.first { $0.name == c.name }?.why : nil
-    }
 
     /// A chat clicked in the list. In Reply to a text, the request becomes a reply to it.
     func pick(_ id: String) {
