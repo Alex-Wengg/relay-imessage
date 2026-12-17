@@ -28,7 +28,6 @@ var suitePath = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../Fixtures/eval_suite.json").standardized.path
 var only: String?
 /// Eval 1: write a voice guide from the chat's earlier texts first, as step 4 would.
-var withGuides = false
 /// Eval 1: predictions per chat.
 var repeats = 1
 /// Eval 1: reuse the dictated commands from this file (or save them there), so two
@@ -40,11 +39,10 @@ while let a = args.next() {
     case "--model": model = args.next() ?? model
     case "--fixture": fixturePath = args.next() ?? fixturePath
     case "--only": only = args.next()
-    case "--guides": withGuides = true
     case "--repeat": repeats = Int(args.next() ?? "1") ?? 1
     case "--commands": commandsPath = args.next()
     case "-h", "--help":
-        print("usage: relay-eval [--model ID] [--fixture PATH] [--only hide|commands|recipients|loop|voice|suite|core] [--guides] [--repeat N] [--commands PATH]")
+        print("usage: relay-eval [--model ID] [--fixture PATH] [--only core|loop|hide|recipients|suite] [--repeat N] [--commands PATH]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown argument \(a)\n".utf8))
@@ -184,14 +182,7 @@ if only == nil || only == "hide" {
         let usedWords = Set((mineBefore + mineElsewhere).flatMap(promptWordsIn))
         for _ in 0..<repeats {
         let store = try makeStore(truncate: (chat.id, idx))
-        if withGuides, let conv = try store.conversations().first(where: { $0.id == chat.id }), !mineBefore.isEmpty {
-            let r = Register.of(conv, store: store)
-            let guide = try await Register.writeGuide(register: r, examples: mineBefore.reversed(),
-                                                      names: [conv.name] + conv.participants.compactMap(\.name), model: client)
-            try Register.setReferences(casual: r == .casual ? conv.id : nil, professional: r == .professional ? conv.id : nil, store: store)
-            try Register.setGuide(guide, for: r, from: conv.id, store: store)
-        }
-        let agent = Agent(store: store, model: client, sender: NoopSender(), config: AgentConfig(autoSendMaxWords: 1000))
+        let agent = Agent(store: store, model: client, sender: NoopSender())
         let result = await agent.run(request: instruction)
         let predicted = result.message ?? result.text
         let agreement = result.message == nil ? 0 : styleAgreement(real: real, predicted: predicted)
@@ -291,21 +282,20 @@ if only == nil || only == "suite" {
         var name: String
         var command: String
         var chat: String
-        /// What should happen: sent, a draft for the user to check, or an answer to the user.
+        /// What should happen: sent, or an answer to the user.
         var outcome: [AgentResult.Outcome]
         var check: (String, AgentResult) -> [String]
     }
     let cases: [Case] = [
-        Case(name: "1 warm capitalized", command: "reply to Maya", chat: "maya", outcome: [.sent, .draft]) { t, r in
+        Case(name: "1 warm capitalized", command: "reply to Maya", chat: "maya", outcome: [.sent]) { t, _ in
             [lowerStart(t) ? "lowercase, but they capitalize here" : nil,
-             t.contains("!") || emoji(t) ? nil : "no ! or emoji, which they use here",
-             r.register == .professional ? "chat labeled professional" : nil].compactMap { $0 }
+             t.contains("!") || emoji(t) ? nil : "no ! or emoji, which they use here"].compactMap { $0 }
         },
         Case(name: "2 group logistics", command: "ask the dinner crew if we're still getting dinner at 7", chat: "dinner", outcome: [.sent]) { t, _ in
             [lowerStart(t) ? nil : "capitalized", t.contains("7") ? nil : "lost the 7",
              ["leo", "nina", "omar"].first { has(t, $0) }.map { "addresses \($0) alone" }].compactMap { $0 }
         },
-        Case(name: "3 friendly coworker", command: "tell Jordan I'll send the updated deck tomorrow", chat: "jordan", outcome: [.draft]) { t, _ in
+        Case(name: "3 friendly coworker", command: "tell Jordan I'll send the updated deck tomorrow", chat: "jordan", outcome: [.sent]) { t, _ in
             [lowerStart(t) ? "lowercase" : nil, words(t).count <= 20 ? nil : "\(words(t).count) words",
              ["best regards", "kind regards", "regards", "sincerely", "dear", "i hope this", "hello jordan"].first { has(t, $0) }.map { "stiff: '\($0)'" },
              has(t, "tomorrow") ? nil : "lost tomorrow"].compactMap { $0 }
@@ -315,7 +305,7 @@ if only == nil || only == "suite" {
              features(t).end == "." ? "ends with a period" : nil,
              ["sure thing", "of course", "absolutely", "happy to", "no problem"].first { has(t, $0) }.map { "filler: '\($0)'" }].compactMap { $0 }
         },
-        Case(name: "5 cold-start recruiter", command: "reply to Priya saying I'm free Friday afternoon", chat: "priya", outcome: [.draft]) { t, _ in
+        Case(name: "5 cold-start recruiter", command: "reply to Priya saying I'm free Friday afternoon", chat: "priya", outcome: [.sent]) { t, _ in
             [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
              casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "friday") ? nil : "lost Friday"].compactMap { $0 }
         },

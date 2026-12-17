@@ -81,7 +81,6 @@ struct ChatList: View {
                 Text(c.name).font(.body.weight(.medium)).lineLimit(1)
                 if c.isGroup { Image(systemName: "person.3").font(.caption2).foregroundStyle(.secondary) }
                 Spacer()
-                if let r = lab.register(of: c) { Tag(text: r.rawValue, color: r == .professional ? .indigo : .teal) }
             }
             Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }

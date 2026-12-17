@@ -189,8 +189,6 @@ private struct VoiceCard: View {
             } else {
                 Text("None of your texts in this chat yet.").font(.subheadline).foregroundStyle(.secondary)
             }
-            Text(register == .casual ? "Casual chats: short texts send right away." : "Professional chats: always a draft for you to check.")
-                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .background(.gray.opacity(0.1), in: .rect(cornerRadius: 14))

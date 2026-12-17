@@ -1,14 +1,10 @@
 import Foundation
 
 public struct AgentConfig: Sendable {
-    /// Send without asking when the text is this many words or fewer and the
-    /// conversation was resolved confidently. Longer texts come back as drafts.
-    public var autoSendMaxWords = 12
     public var maxModelCalls = 4
     public var historyCount = 15
     public var exampleCount = 6
-    public init(autoSendMaxWords: Int = 12, maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6) {
-        self.autoSendMaxWords = autoSendMaxWords
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15, exampleCount: Int = 6) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
         self.exampleCount = exampleCount
@@ -58,7 +54,6 @@ public struct AgentResult: Sendable {
     public var draft: Draft?
     public var conversation: Conversation?
     /// Casual or professional, for the chat the text is for.
-    public var register: Register?
     public var messageGUID: String?
     public var trace: [ToolTraceEntry] = []
     public var timings = AgentTimings()
@@ -116,7 +111,8 @@ public final class Agent {
     messages shown aren't enough.
 
     \(Register.definitions)
-    Relay sends one text per request: in a casual chat, write it like one of those short bursts.
+    Decide from the chat which kind it is (who they are to the user, how the two of them write there) and \
+    write in that voice. Relay sends one text per request: in a casual chat, write it like one of those short bursts.
     """
 
     public func run(request: String) async -> AgentResult {
@@ -140,7 +136,7 @@ public final class Agent {
         }
         // Two people with one name ("reply to sam"): pick, don't ask. A reply or a question
         // goes to the one who texted last, the notification the user just saw. A new text
-        // goes to the one they text most, as a draft: a wrong pick costs a tap, not a send.
+        // goes to the one they text most.
         var picked: String?
         var guessed = false
         let same = resolver.samePerson(resolution, request: request)
@@ -162,12 +158,10 @@ public final class Agent {
         let question = Resolver.isQuestion(request)
 
         // 2. One fresh prompt with everything the model needs.
-        let topRegister = resolved.map { Register.of($0, store: store) }
-        // The voice guide for this chat's register goes in the system prompt.
-        let guide = topRegister.flatMap { Register.guide($0, store: store) }
-        let system = Self.systemPrompt + (topRegister.map { Register.voiceSection($0, guide: guide) } ?? "")
-        var messages: [ChatMessage] = [.system(system),
-                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister, latest: latest, picked: picked))]
+        // Both voice guides go in the system prompt; the model decides which fits the chat.
+        let voices = Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
+        var messages: [ChatMessage] = [.system(Self.systemPrompt + voices.joined()),
+                                       .user(prompt(request: request, resolution: resolution, question: question, latest: latest, picked: picked))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -197,7 +191,7 @@ public final class Agent {
                         "error": "nothing was sent: the request is a question about the chats, not a request to text anyone",
                         "hint": "answer the question to the user in one or two short sentences, as plain text"])))
                 } else if call.name == RelayTools.sendMessage {
-                    if let done = await handleSend(call, request: request, resolved: guessed ? nil : resolved, result: &result, messages: &messages) {
+                    if let done = await handleSend(call, request: request, result: &result, messages: &messages) {
                         return finish(done, start)
                     }
                 } else {
@@ -227,7 +221,7 @@ public final class Agent {
 
     /// Returns a finished result when the run should stop here, or nil to give the
     /// model the tool result and continue.
-    private func handleSend(_ call: ToolCall, request: String, resolved: Conversation?, result: inout AgentResult,
+    private func handleSend(_ call: ToolCall, request: String, result: inout AgentResult,
                             messages: inout [ChatMessage]) async -> AgentResult? {
         let args = (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))) as? [String: Any] ?? [:]
         let convID = (args["conversation_id"] as? String) ?? ""
@@ -246,21 +240,7 @@ public final class Agent {
                 r.text = "\(members.joined(separator: " and ")) is only in your \(target.name) group here, not a 1:1 chat. Send it to \(target.name)?"
                 return r
             }
-            let words = text.split(whereSeparator: \.isWhitespace).count
-            // A professional chat always gets a draft: a slip there costs more than a tap.
-            let register = Register.of(target, store: store)
-            let autoSend = resolved?.id == target.id && words <= config.autoSendMaxWords && register == .casual
-            if !autoSend {
-                var r = result
-                r.register = register
-                r.trace.append(ToolTraceEntry(name: RelayTools.sendMessage, status: register == .professional ? "draft: professional" : "draft"))
-                r.outcome = .draft
-                r.conversation = target
-                r.message = text
-                r.draft = Draft(conversationID: target.id, conversationName: target.name, text: text)
-                r.text = "Draft for \(target.name): \(text)"
-                return r
-            }
+            // Every text sends; drafts for the user to check are a later step.
         }
         let sendStart = Date()
         let outcome = await tools.execute(name: call.name, arguments: call.arguments)
@@ -300,7 +280,7 @@ public final class Agent {
 
     // MARK: Prompt
 
-    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil,
+    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false,
                 latest: Bool = false, picked: String? = nil) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -311,16 +291,8 @@ public final class Agent {
         if resolution.confident, let top = resolution.top?.conversation {
             let history = (try? store.messages(conversationID: top.id, limit: config.historyCount)) ?? []
             let chatForStyle = (try? store.messages(conversationID: top.id, limit: 200)) ?? history
-            let register = known ?? Register.of(top, store: store)
             let mineHere = chatForStyle.filter { $0.isFromMe && !$0.text.isEmpty }.count
-            // Little history here: the voice comes from the chat the user picked for this
-            // register (a friend's chat, a recruiter's), not from all their texts.
-            var voice = global
-            if mineHere < 3, let ref = Register.reference(register, store: store), ref.id != top.id {
-                let refMine = ((try? store.messages(conversationID: ref.id, limit: 200)) ?? []).filter(\.isFromMe)
-                if !refMine.isEmpty { voice = refMine }
-            }
-            let style = StyleProfile.build(chat: chatForStyle, global: voice)
+            let style = StyleProfile.build(chat: chatForStyle, global: global)
             out += "Conversation (matched on this phone): id \"\(top.id)\"; \(describe(top))\n"
             if latest {
                 out += "The request names no one, so this is the chat with the newest text to the user, the one they just saw: \"that\", \"them\", \"this guy\" and the like mean this chat.\n"
@@ -335,11 +307,8 @@ public final class Agent {
             if !examples.isEmpty {
                 out += "More of the user's texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
             }
-            if register == .casual, !question {
-                out += "\nThis is a casual chat.\n"
-            }
-            if register == .professional, !question {
-                out += "\nThis is a professional contact: keep the text polished: full sentences, correct capitalization and punctuation, no slang\(mineHere >= 3 ? "" : ", no emoji"). Follow the user's own texts in this chat for everything else.\n"
+            if mineHere < 3, !question {
+                out += "\nThe user has few texts here. If this is a professional contact, keep it polished: full sentences, correct capitalization and punctuation, no slang, no emoji.\n"
             }
             out += question
                 ? "\nThe request is a question about this chat: answer it in one or two short sentences, as plain text. Don't send anything."

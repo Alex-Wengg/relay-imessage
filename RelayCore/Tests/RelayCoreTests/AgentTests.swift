@@ -329,14 +329,14 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(model.calls[0][1].content?.contains("who texted the user last") == true)
     }
 
-    func testANewTextToSamIsADraftForTheSamYouTextMost() async throws {
+    func testANewTextToSamGoesToTheSamYouTextMost() async throws {
         let sender = FakeSender()
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("sam", "ill be there at 6")])])
         let agent = Agent(store: try storeWithTwoSams(), model: model, sender: sender, now: { Date(timeIntervalSince1970: 1_000_960) })
         let result = await agent.run(request: "text sam i'll be there at 6")
-        XCTAssertEqual(result.outcome, .draft, result.text)
-        XCTAssertEqual(result.draft?.conversationID, "sam", "Sam Lee: one of your texts, Sam Ortiz none")
-        XCTAssertTrue(sender.sent.isEmpty)
+        XCTAssertEqual(result.outcome, .sent, result.text)
+        XCTAssertEqual(sender.sent.map(\.conversationID), ["sam"], "Sam Lee: one of your texts, Sam Ortiz none")
+        XCTAssertFalse(result.resolvedConfidently, "a guess")
     }
 
     func testTwoPeopleOnlyWhenTheNameFitsBoth() throws {
@@ -370,25 +370,19 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(sender.sent.map(\.conversationID), ["fam"])
     }
 
-    func testLongReplyBecomesDraftAndApproveSends() async throws {
+    func testALongTextSendsAndShowsUpInLaterReads() async throws {
         let store = try makeStore()
         let sender = FakeSender()
         let long = "hey so i was thinking we could maybe push dinner to next sunday since work is crazy this week"
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", long)])])
         let agent = Agent(store: store, model: model, sender: sender)
         let result = await agent.run(request: "tell mom we should move dinner to next week")
-        XCTAssertEqual(result.outcome, .draft)
-        XCTAssertTrue(sender.sent.isEmpty)
-        let draft = try XCTUnwrap(result.draft)
-        XCTAssertEqual(draft.conversationID, "mom")
-
-        let approved = await agent.approve(draft)
-        XCTAssertEqual(approved.outcome, .sent)
+        XCTAssertEqual(result.outcome, .sent, "drafts to check are a later step")
         XCTAssertEqual(sender.sent.map(\.text), [long])
         XCTAssertEqual(try store.messages(conversationID: "mom").last?.text, long)
     }
 
-    func testAGuessedSamCanReadThenDrafts() async throws {
+    func testAGuessedSamCanReadThenSends() async throws {
         let store = try makeStore()
         try store.importMessages([IncomingMessage(guid: "x1", conversationID: "sam2", conversationName: "Sam Ortiz",
                                                   senderName: "Sam Ortiz", isFromMe: false, text: "yo",
@@ -403,9 +397,8 @@ final class AgentTests: XCTestCase {
         let result = await agent.run(request: "text sam yea")
         XCTAssertFalse(result.resolvedConfidently)
         XCTAssertEqual(result.modelCalls, 2)
-        // A new text to one of two Sams is a guess, so even a short text waits for approval.
-        XCTAssertEqual(result.outcome, .draft)
-        XCTAssertTrue(sender.sent.isEmpty)
+        XCTAssertEqual(result.outcome, .sent)
+        XCTAssertEqual(sender.sent.map(\.conversationID), ["sam"])
         XCTAssertEqual(result.trace.map(\.name), ["read_conversation", "send_message"])
         // The tool result went back to the model in the second call.
         XCTAssertEqual(model.calls[1].last?.role, .tool)

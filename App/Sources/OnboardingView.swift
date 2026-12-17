@@ -172,7 +172,7 @@ struct OnboardingView: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green).padding(.top, 40)
             Text("You're set").font(.largeTitle.bold())
             Text("Try: \"tell mom I'm running 10 minutes late\".").font(.title3)
-            Text("Casual texts Relay is sure about are sent right away. Professional ones, and anything long, are shown to you first.")
+            Text("Relay writes each text in the voice that fits the chat, casual or professional, and sends it.")
                 .foregroundStyle(.secondary)
         }
     }

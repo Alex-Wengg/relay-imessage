@@ -340,7 +340,7 @@ struct SetupView: View {
             Section {
                 NavigationLink("Your voice") { VoiceSettingsView() }
             } footer: {
-                Text("A chat where you text casually and one where you're professional. Casual texts go right away; professional ones wait for you.")
+                Text("A chat where you text casually and one where you're professional. For each text, Relay works out from the chat which voice fits.")
             }
             Section {
                 Button("Run setup again") { model.onboarded = false }
@@ -436,7 +436,6 @@ struct ConversationView: View {
     @EnvironmentObject var model: AppModel
     let conversation: Conversation
     @State private var messages: [Message] = []
-    @State private var tone: Register?
 
     var body: some View {
         List(messages) { m in
@@ -453,22 +452,8 @@ struct ConversationView: View {
         .listStyle(.plain)
         .navigationTitle(conversation.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Casual texts go right away; professional ones are drafted for you to check.
-            let auto = Register.automatic(conversation, store: model.store)
-            Menu {
-                Picker("Tone", selection: Binding(get: { tone }, set: { tone = $0; try? Register.setLabel($0, for: conversation.id, store: model.store) })) {
-                    Text("Auto (\(auto.rawValue.capitalized))").tag(Register?.none)
-                    Text("Casual: sends right away").tag(Register?.some(.casual))
-                    Text("Professional: drafts first").tag(Register?.some(.professional))
-                }
-            } label: {
-                Text((tone ?? auto).rawValue.capitalized).font(.subheadline)
-            }
-        }
         .task {
             messages = (try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? []
-            tone = Register.label(conversation.id, store: model.store)
         }
     }
 }

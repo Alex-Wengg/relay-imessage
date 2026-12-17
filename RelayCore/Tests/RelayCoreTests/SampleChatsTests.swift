@@ -77,8 +77,6 @@ final class SampleChatsTests: XCTestCase {
         try SampleChats.remove(store: store)
         XCTAssertEqual(Register.reference(.casual, store: store)?.id, "sam")
         XCTAssertEqual(Register.guide(.casual, store: store), "sam's guide")
-        XCTAssertEqual(Register.label("sam", store: store), .casual)
-        XCTAssertNil(Register.label(casual.id, store: store))
         XCTAssertEqual(Register.reference(.professional, store: store)?.id, "boss")
     }
 }

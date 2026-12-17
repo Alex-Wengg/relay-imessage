@@ -78,8 +78,6 @@ final class Lab: ObservableObject {
         loadMessages()
     }
 
-    func register(of c: Conversation) -> Register? { store.map { Register.of(c, store: $0) } }
-
     private func reload() {
         chats = (try? store?.conversations()) ?? []
         loadMessages()

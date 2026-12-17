@@ -154,7 +154,7 @@ public enum CoreEval {
         CoreStep(sample: "1 same text, two people", command: "tell mom I'm running late", chat: "Mom", outcome: [.sent]) { t in
             [lowerStart(t) ? nil : "capitalized", features(t).end == "." ? "ends with a period" : nil, has(t, "late") ? nil : "lost late"].compactMap { $0 }
         },
-        CoreStep(sample: "1 same text, two people", command: "tell dana I'm running late", chat: "Dana Whitfield", outcome: [.draft]) { t in
+        CoreStep(sample: "1 same text, two people", command: "tell dana I'm running late", chat: "Dana Whitfield", outcome: [.sent]) { t in
             [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
              casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }, has(t, "late") ? nil : "lost late"].compactMap { $0 }
         },
@@ -165,15 +165,16 @@ public enum CoreEval {
         CoreStep(sample: "2 sent text in the next read", command: "what did i just send mom?", chat: nil, outcome: [.reply]) { t in
             [t.contains("10") ? nil : "doesn't know what was just sent"].compactMap { $0 }
         },
-        // "If it's like a longer thing… one or two corrections can be allowed."
-        CoreStep(sample: "3 long casual text is a draft",
+        // A longer text keeps everything the user said. (Ben: "if it's like a longer thing… one or
+        // two corrections can be allowed": a draft to check is a later step; every text sends now.)
+        CoreStep(sample: "3 long casual text",
                  command: "tell jordan i can't do tomorrow because work ran late and i still need to pack, maybe sunday",
-                 chat: "Jordan Reyes", outcome: [.draft]) { t in
+                 chat: "Jordan Reyes", outcome: [.sent]) { t in
             [lowerStart(t) ? nil : "capitalized", has(t, "sunday") || has(t, "sun") ? nil : "lost sunday"].compactMap { $0 }
         },
         // "Reply to Ben", "AI respond to this guy": no content; here a professional contact.
         // She asks for a portfolio link, which only the user has: never a made-up one.
-        CoreStep(sample: "4 reply to dana, no content", command: "reply to dana", chat: "Dana Whitfield", outcome: [.draft]) { t in
+        CoreStep(sample: "4 reply to dana, no content", command: "reply to dana", chat: "Dana Whitfield", outcome: [.sent]) { t in
             [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
              casualWords.first { has(t, $0) }.map { "casual word '\($0)'" },
              madeUpLink(t).map { "made up a link: \($0)" }].compactMap { $0 }
@@ -183,7 +184,7 @@ public enum CoreEval {
             [has(t, "saturday") || has(t, "sat") ? nil : "lost saturday"].compactMap { $0 }
         },
         // Emoji spam: "if the user does it… it should copy."
-        CoreStep(sample: "6 heavy-emoji friend", command: "reply to tia", chat: "Tia Brooks", outcome: [.sent, .draft]) { t in
+        CoreStep(sample: "6 heavy-emoji friend", command: "reply to tia", chat: "Tia Brooks", outcome: [.sent]) { t in
             [emoji(t) ? nil : "no emoji, which they use in every text"].compactMap { $0 }
         },
     ]
@@ -217,7 +218,7 @@ public enum PhoneEval {
     public static let beforeNewTexts: [PhoneStep] = [
         PhoneStep(command: "tell mom i'm running 10 min late", expect: .sendTo("Mom"), note: ""),
         PhoneStep(command: "tell the work crew standup moved to 11", expect: .sendTo("Work crew"), note: "a group"),
-        PhoneStep(command: "text sam i'll be there at 6", expect: .sendTo("Sam Lee"), note: "two Sams: a draft for the one you text most"),
+        PhoneStep(command: "text sam i'll be there at 6", expect: .sendTo("Sam Lee"), note: "two Sams: the one you text most"),
         PhoneStep(command: "tell grandpa joe thanks for the card", expect: .sendTo("Grandpa Joe"), note: "a relationship word and a name"),
         PhoneStep(command: "tell jose i'm bringing salsa", expect: .sendTo("José 🌮"), note: "accent and emoji in the name"),
         PhoneStep(command: "text marco i'm in for thursday", expect: .sendTo("+1 (416) 555-0142"), note: "not in Contacts"),
