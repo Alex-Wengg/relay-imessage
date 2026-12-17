@@ -296,10 +296,7 @@ public enum Register: String, Sendable, CaseIterable {
         - words and phrases they reuse to greet, agree, acknowledge, thank, sign off or soften a request, \
         copied exactly from the texts. If there are none, write "- None in these texts".
         Avoid:
-        - things a generic assistant would add that this person doesn't, such as greetings, sign-offs, \
-        emoji, exclamation marks or extra politeness. Describe each as a habit, like no sign-off, rather \
-        than quoting phrases they never use. Add one line on their tone, like warm and chatty or brief \
-        and to the point.
+        - what would make them sound like a generic assistant or AI instead of themselves.
 
         Every line must come from the texts, and quote only words that appear in them. Describe how they \
         write, not what they wrote about: no names, places, plans or other facts. Spelling mistakes aren't \
