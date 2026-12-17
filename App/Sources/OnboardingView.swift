@@ -84,6 +84,17 @@ struct OnboardingView: View {
                      : "Enter your full number, with area code.")
                     .font(.caption).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
             }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Import chats from").font(.subheadline.weight(.semibold))
+                Picker("Import chats from", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
+                    ForEach(ShortcutBridge.ImportRange.allCases, id: \.self) { Text($0.shortLabel).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(model.importRange == .week || model.importRange == .month
+                     ? "10 messages from each chat, kept on this iPhone."
+                     : "Your newest chats come in now; older ones fill in as Relay syncs. 10 messages from each chat, kept on this iPhone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text("Shortcuts will ask to share your messages with Relay and to send a text. Tap **Always Allow** each time; it asks only this once.")
             PromptPreview()
             switch model.syncCallback {

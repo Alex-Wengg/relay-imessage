@@ -88,13 +88,87 @@ public enum ShortcutBridge {
     /// slightly late timestamps aren't missed, and the repeats are dropped as duplicates.
     static let overlap: TimeInterval = 5 * 60
 
+    // MARK: How far back
+
+    /// How far back the user wants their chats: setup imports the newest chats at once,
+    /// and later runs fill in older ones, a batch at a time, until the range is covered.
+    public enum ImportRange: String, CaseIterable, Sendable {
+        case week, month, year, all
+        public var label: String {
+            switch self { case .week: "Last week"; case .month: "Last 30 days"; case .year: "Last year"; case .all: "Everything" }
+        }
+        public var shortLabel: String {
+            switch self { case .week: "Week"; case .month: "30 days"; case .year: "Year"; case .all: "All" }
+        }
+        public func start(now: Date) -> Date {
+            switch self {
+            case .week: now.addingTimeInterval(-7 * 86_400)
+            case .month: now.addingTimeInterval(-30 * 86_400)
+            case .year: now.addingTimeInterval(-365 * 86_400)
+            case .all: Date(timeIntervalSince1970: 978_307_200)  // 2001, before iMessage
+            }
+        }
+    }
+
+    /// `coveredKey`: the import is complete back to this date (everything newer has been read).
+    static let rangeKey = "sync.range", coveredKey = "sync.coveredBackTo", lastKindKey = "sync.lastKind"
+    /// A batch of older messages: read this many a run, look up members for this many chats.
+    public static let olderLimit = 300
+    public static let olderChats = 40
+
+    public static func range(store: MessageStore) -> ImportRange {
+        ((try? store.state(rangeKey)) ?? nil).flatMap(ImportRange.init(rawValue:)) ?? .month
+    }
+
+    /// Changing the range after setup needs nothing else: a longer one reads on from where
+    /// the import is complete, a shorter one is already covered.
+    public static func setRange(_ r: ImportRange, store: MessageStore) throws {
+        try store.setState(rangeKey, r.rawValue)
+    }
+
+    /// Where the older batches have reached, or nil once the range is covered (or before
+    /// the first import). A second of slack: stored dates lose a little precision.
+    public static func olderBefore(store: MessageStore, now: Date = Date()) -> Date? {
+        guard let s = (try? store.state(coveredKey)) ?? nil, let d = parseISO(s) else { return nil }
+        return d > range(store: store).start(now: now).addingTimeInterval(1) ? d : nil
+    }
+
+    /// For Setup: how far the import has got.
+    public static func importStatus(store: MessageStore, now: Date = Date()) -> String {
+        let r = range(store: store)
+        guard (try? store.syncCursor()) ?? nil != nil else { return "\(r.label): not imported yet." }
+        if let before = olderBefore(store: store, now: now) {
+            return "\(r.label): older chats come in as Relay syncs. Back to \(before.formatted(date: .abbreviated, time: .omitted)) so far."
+        }
+        return "\(r.label): all in, 10 messages per chat."
+    }
+
+    static func iso(_ d: Date) -> String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.string(from: d)
+    }
+    static func parseISO(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s)
+    }
+
+    /// The next window: the first import; then new texts, alternating with a batch of
+    /// older ones while the chosen range isn't covered yet.
     public static func nextWindow(store: MessageStore, now: Date = Date()) throws -> Window {
         let window: Window
+        let lastKind = (try? store.state(lastKindKey)) ?? nil
         if let cursor = try store.syncCursor() {
-            window = Window(kind: "new", start: cursor.addingTimeInterval(-overlap), end: now.addingTimeInterval(3600),
-                            limit: newLimit, perChat: nil, chats: newChats)
+            if lastKind != "older", let before = olderBefore(store: store, now: now) {
+                // The newest messages older than where the last batch stopped. A second of
+                // overlap so messages sharing that timestamp aren't missed; repeats are dropped.
+                window = Window(kind: "older", start: range(store: store).start(now: now), end: before.addingTimeInterval(1),
+                                limit: olderLimit, perChat: firstPerChat, chats: olderChats)
+            } else {
+                window = Window(kind: "new", start: cursor.addingTimeInterval(-overlap), end: now.addingTimeInterval(3600),
+                                limit: newLimit, perChat: nil, chats: newChats)
+            }
         } else {
-            window = Window(kind: "first", start: now.addingTimeInterval(-firstSyncDays * 86_400), end: now.addingTimeInterval(3600),
+            let r = range(store: store)
+            let days = r == .week ? 7 : firstSyncDays
+            window = Window(kind: "first", start: now.addingTimeInterval(-days * 86_400), end: now.addingTimeInterval(3600),
                             limit: firstLimit, perChat: firstPerChat, chats: firstChats)
         }
         try save(window, "sync.window", store)
@@ -116,6 +190,15 @@ public enum ShortcutBridge {
     /// with members are the ones kept: every kept chat then has numbers to send to.
     public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
         guard let w = try load(Window.self, "sync.window", store), let perChat = w.perChat else { return messages }
+        if w.kind == "older" {
+            // Older batches fill each chat up to `perChat`: a chat that already has its ten
+            // newest gets nothing older; a chat seen for the first time gets its newest ten
+            // from this batch, with or without members (it gets numbers once it's active).
+            return try Dictionary(grouping: messages, by: \.conversationID).flatMap { id, msgs -> [IncomingMessage] in
+                let have = try store.conversation(id: id)?.messageCount ?? 0
+                return Array(msgs.sorted { $0.date > $1.date }.prefix(max(0, perChat - have)))
+            }.sorted { $0.date < $1.date }
+        }
         let byChat = Dictionary(grouping: messages, by: \.conversationID).values
             .map { $0.sorted { $0.date > $1.date } }
             .sorted { $0[0].date > $1[0].date }
@@ -126,8 +209,23 @@ public enum ShortcutBridge {
             .sorted { $0.date < $1.date }
     }
 
-    /// The window has been used.
-    public static func finishImport(store: MessageStore) throws {
+    /// The window has been used. `read` is how many messages the Shortcut read and
+    /// `oldest` the oldest of them: a full first or older batch means there may be more
+    /// before it, so the next older batch starts there; a short one means the range is covered.
+    public static func finishImport(store: MessageStore, read: Int = 0, oldest: Date? = nil) throws {
+        if let w = try load(Window.self, "sync.window", store) {
+            switch w.kind {
+            case "first", "older":
+                if read >= w.limit, let oldest {
+                    // Always move back at least a second, so a batch can't repeat forever.
+                    try store.setState(coveredKey, iso(min(oldest, w.end.addingTimeInterval(-2))))
+                } else {
+                    try store.setState(coveredKey, iso(w.start))
+                }
+            default: break
+            }
+            try store.setState(lastKindKey, w.kind)
+        }
         try store.setState("sync.window", nil)
     }
 

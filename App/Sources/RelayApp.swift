@@ -62,6 +62,9 @@ final class AppModel: ObservableObject {
     @Published var automationVerifiedAt: Date?
     @Published var notifications: UNAuthorizationStatus = .notDetermined
     @Published var hasKey = false
+    /// How far back to import chats, and how far the import has got.
+    @Published var importRange = ShortcutBridge.ImportRange.month
+    @Published var importStatus = ""
     /// Duplicate or numbered copies of the shortcut, as the shortcut last reported them.
     @Published var shortcutProblem: String?
     @Published var onboarded = UserDefaults.standard.bool(forKey: "relay.onboarded") {
@@ -107,6 +110,8 @@ final class AppModel: ObservableObject {
         automationVerifiedAt = date("setup.automationVerifiedAt")
         hasKey = apiKey != nil
         shortcutProblem = ShortcutBridge.copiesProblem(store: store)
+        importRange = ShortcutBridge.range(store: store)
+        importStatus = ShortcutBridge.importStatus(store: store)
         if let id = setupTest?.id { setupTest = try? store.outboxItem(id: id) }
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -288,6 +293,11 @@ final class AppModel: ObservableObject {
         reload()
     }
 
+    func setImportRange(_ r: ShortcutBridge.ImportRange) {
+        try? ShortcutBridge.setRange(r, store: store)
+        reload()
+    }
+
     func saveKey(_ key: String) {
         Keychain.write(key)
         reload()
@@ -382,6 +392,13 @@ struct SetupView: View {
                 LabeledContent("Chats", value: "\(model.stats.conversations)")
                 LabeledContent("Messages", value: "\(model.stats.messages)")
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
+            }
+            Section {
+                Picker("Import chats from", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
+                    ForEach(ShortcutBridge.ImportRange.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } footer: {
+                Text(model.importStatus)
             }
             Section {
                 NavigationLink("Your voice") { VoiceSettingsView() }
