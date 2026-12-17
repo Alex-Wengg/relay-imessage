@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 6
+    public static let shortcutVersion = 7
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int

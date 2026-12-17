@@ -37,12 +37,15 @@ struct OnboardingView: View {
             if phase == .active, step == .add, leftToAdd { step = .allow }
         }
         .onChange(of: model.syncCallback) { _, _ in importing = false }
+        .onChange(of: model.backgroundTest) { _, result in if result == .passed { test = .passed } }
         .onAppear {
             if myNumber.isEmpty { myNumber = model.ownerHandle }
             // Setup left half done (Relay closed or updated): pick up where it stopped.
             if step == .welcome, model.lastImportAt != nil, model.shortcutUpToDate { step = .automate }
         }
     }
+
+    var isWaiting: Bool { if case .waiting = model.backgroundTest { true } else { false } }
 
     /// Step 2 needs your own number: the test text to it is what front-loads the
     /// Send Message permission.
@@ -146,6 +149,20 @@ struct OnboardingView: View {
                                     "If it says **Configure… to enable this automation**, tap **⊖** next to the filter.",
                                     "Check **Enabled** is on and **Confirm Before Run** is off.",
                                     "Come back and tap **Test** again."])
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Or test it with Relay in the background").font(.subheadline.bold())
+                    Text("Tap below, then lock your phone right away. Unlock and come back to Relay after about 10 seconds.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button(isWaiting ? "Lock your phone now…" : "Test in the background") { model.startBackgroundTest() }
+                        .buttonStyle(.bordered).disabled(isWaiting)
+                    switch model.backgroundTest {
+                    case .passed: Result(ok: true, text: "It ran with Relay in the background.")
+                    case .failed: Result(ok: false, text: "It didn't run in the background either.")
+                    case .tooEarly: Result(ok: false, text: "You came back too soon. Try again and wait about 10 seconds.")
+                    case .idle, .waiting: EmptyView()
+                    }
+                }
+                .padding().background(.gray.opacity(0.1), in: .rect(cornerRadius: 12))
             case .notificationsOff:
                 Result(ok: false, text: "Notifications are off for Relay, so it can't hand texts to the shortcut.")
                 Button("Open Settings") { model.openNotificationSettings() }

@@ -129,7 +129,7 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "6"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "7"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
@@ -143,11 +143,16 @@ add("is.workflow.actions.count", UUID=n_every, Input=attachment(out(every, "Matc
 add("is.workflow.actions.text.match", UUID=exact, text=text(out(names, "Combined Text")),
     WFMatchTextPattern=r"(?m)^Relay Messages$", WFMatchTextCaseSensitive=True)
 add("is.workflow.actions.count", UUID=n_exact, Input=attachment(out(exact, "Matches")), WFCountType="Items")
-few, named, few_end, named_end = uid(), uid(), uid(), uid()
+# Compare against Number actions, not typed-in numbers: a literal "2" in an If read as
+# nothing on iOS 27.3, so one copy came out as "many". The chats cap above compares
+# against a variable the same way, and works.
+few, named, few_end, named_end, two, one = uid(), uid(), uid(), uid(), uid(), uid()
+add("is.workflow.actions.number", UUID=two, WFNumberActionNumber=2)
+add("is.workflow.actions.number", UUID=one, WFNumberActionNumber=1)
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=few, WFControlFlowMode=0,
-    WFInput={"Type": "Variable", "Variable": attachment(out(n_every, "Count"))}, WFCondition=0, WFNumberValue=text("2"))
+    WFInput={"Type": "Variable", "Variable": attachment(out(n_every, "Count"))}, WFCondition=0, WFNumberValue=text(out(two, "Number")))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=named, WFControlFlowMode=0,
-    WFInput={"Type": "Variable", "Variable": attachment(out(n_exact, "Count"))}, WFCondition=0, WFNumberValue=text("1"))
+    WFInput={"Type": "Variable", "Variable": attachment(out(n_exact, "Count"))}, WFCondition=0, WFNumberValue=text(out(one, "Number")))
 add("is.workflow.actions.gettext", UUID=uid(), WFTextActionText=text("renamed"))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=named, WFControlFlowMode=1)
 add("is.workflow.actions.gettext", UUID=uid(), WFTextActionText=text("ok"))

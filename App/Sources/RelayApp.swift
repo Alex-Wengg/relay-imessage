@@ -75,13 +75,21 @@ final class AppModel: ObservableObject {
     /// automation, and the test must not mistake that run for the notification's.
     private var activeSince = Date()
 
+    /// The automation test with Relay in the background: a notification scheduled a few
+    /// seconds out, checked when the user comes back.
+    enum BackgroundTest: Equatable { case idle, waiting(Date), passed, failed, tooEarly }
+    @Published var backgroundTest = BackgroundTest.idle
+
     init() {
         reload()
         NotificationCenter.default.addObserver(forName: .relayStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.activeSince = Date() }
+            Task { @MainActor in
+                self?.activeSince = Date()
+                self?.checkBackgroundTest()
+            }
         }
     }
 
@@ -259,6 +267,44 @@ final class AppModel: ObservableObject {
         }
         relayLog.error("automation test: the shortcut didn't run within 15 s")
         return false
+    }
+
+    /// Schedules the test notification 5 s out, for the user to lock the phone meanwhile.
+    func startBackgroundTest() {
+        Task {
+            guard await ensureNotifications() else { backgroundTest = .failed; return }
+            let content = UNMutableNotificationContent()
+            content.title = "Relay"
+            content.body = "Checking that the automation runs…"
+            let fireAt = Date().addingTimeInterval(5)
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
+                identifier: "relay-test-background", content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
+            backgroundTest = .waiting(fireAt)
+            relayLog.notice("automation test (background): notification scheduled")
+        }
+    }
+
+    /// On coming back: did the shortcut run after the notification fired? Checked at once,
+    /// before the "Relay is opened" automation's run can update the time.
+    func checkBackgroundTest() {
+        guard case .waiting(let fireAt) = backgroundTest else { return }
+        let center = UNUserNotificationCenter.current()
+        if Date() < fireAt.addingTimeInterval(2) {
+            center.removePendingNotificationRequests(withIdentifiers: ["relay-test-background"])
+            backgroundTest = .tooEarly
+            return
+        }
+        center.removeDeliveredNotifications(withIdentifiers: ["relay-test-background"])
+        if let ran = date("bridge.lastRunAt"), ran > fireAt.addingTimeInterval(-1) {
+            try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
+            backgroundTest = .passed
+            relayLog.notice("automation test (background): passed")
+        } else {
+            backgroundTest = .failed
+            relayLog.error("automation test (background): the shortcut didn't run")
+        }
+        reload()
     }
 
     func saveKey(_ key: String) {
