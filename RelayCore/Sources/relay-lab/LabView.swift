@@ -93,6 +93,7 @@ struct ChatList: View {
                 Text(c.name).font(.body.weight(.medium)).lineLimit(1)
                 if c.isGroup { Image(systemName: "person.3").font(.caption2).foregroundStyle(.secondary) }
                 Spacer()
+                if let at = c.lastMessageAt { Text(RelativeTime.describe(at, now: Date())).font(.caption).foregroundStyle(.secondary) }
             }
             if let why = lab.why(c) { Text(why).font(.caption).foregroundStyle(Color.accentColor).lineLimit(1) }
             Text(c.lastMessagePreview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -120,7 +121,17 @@ struct ChatPane: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 6) {
-                        ForEach(lab.messages) { m in bubble(m, group: chat?.isGroup ?? false).id(m.id) }
+                        let now = Date()
+                        ForEach(Array(lab.messages.enumerated()), id: \.element.id) { i, m in
+                            // A time line wherever the label the model sees changes ("2d ago", "1h ago").
+                            let label = RelativeTime.describe(m.date, now: now)
+                            if i == 0 || RelativeTime.describe(lab.messages[i - 1].date, now: now) != label {
+                                Text(Self.timeLine(m.date, label: label))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity).padding(.top, i == 0 ? 0 : 8)
+                            }
+                            bubble(m, group: chat?.isGroup ?? false).id(m.id)
+                        }
                     }
                     .padding(12)
                 }
@@ -128,6 +139,15 @@ struct ChatPane: View {
                 .onAppear { if let id = lab.messages.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
+    }
+
+    /// "2d ago · Tue Dec 15, 2:10 PM": what the model sees, then the date itself.
+    static func timeLine(_ date: Date, label: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE MMM d, h:mm a"
+        let absolute = f.string(from: date)
+        return absolute.contains(label) ? absolute : "\(label) · \(absolute)"
     }
 
     private func bubble(_ m: Message, group: Bool) -> some View {
