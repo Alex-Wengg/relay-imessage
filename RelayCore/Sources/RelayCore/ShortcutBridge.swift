@@ -91,8 +91,10 @@ public enum ShortcutBridge {
     /// Setup's test text to yourself. Sending it during the first run makes Shortcuts ask
     /// for every permission then, so none pops up later when Relay sends for real.
     @discardableResult
+    /// Once one test text has gone to this number, retries don't send another.
     public static func queueSetupTest(store: MessageStore, to handle: String, now: Date = Date()) throws -> OutboxItem {
-        try store.enqueue(conversationID: "setup-test", text: "Relay is set up ✓ This text checks that Relay can send for you.",
+        if let sent = try store.lastSent(conversationID: "setup-test"), sent.recipients == [handle] { return sent }
+        return try store.enqueue(conversationID: "setup-test", text: "Relay is set up ✓ This text checks that Relay can send for you.",
                           now: now, recipients: [handle])
     }
 

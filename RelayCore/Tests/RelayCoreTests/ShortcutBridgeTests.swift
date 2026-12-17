@@ -94,6 +94,10 @@ final class ShortcutBridgeTests: XCTestCase {
         try store.markSent(outboxID: item.id, messageGUID: nil)
         XCTAssertEqual(try store.outboxItem(id: item.id)?.status, .sent)
         XCTAssertEqual(try store.stats().messages, 0, "no chat for it until the sync brings it in")
+        let retry = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
+        XCTAssertEqual(retry.id, item.id, "a retry after a failed import doesn't text you again")
+        XCTAssertEqual(try ShortcutBridge.nextSend(store: store), "none")
+        XCTAssertNotEqual(try ShortcutBridge.queueSetupTest(store: store, to: "+1 647 555 0199").id, item.id, "a new number gets its own test")
     }
 
     func testOldDatabaseGetsTheNewColumn() throws {

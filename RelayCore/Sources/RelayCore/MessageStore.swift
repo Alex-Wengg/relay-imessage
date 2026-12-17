@@ -332,6 +332,14 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
+    /// The newest sent text in a conversation, if any.
+    public func lastSent(conversationID: String) throws -> OutboxItem? {
+        try queue.sync {
+            try db.query("SELECT * FROM outbox WHERE conversation_id = ? AND status = 'sent' ORDER BY created_at DESC LIMIT 1",
+                         [.text(conversationID)]).first.map(outboxItem(from:))
+        }
+    }
+
     public func markFailed(outboxID: String, error: String) throws {
         try queue.sync {
             _ = try db.run("UPDATE outbox SET status = 'failed', error = ? WHERE id = ? AND status != 'sent'",
