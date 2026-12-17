@@ -67,7 +67,7 @@ chats += [
     # Your own number: texts to yourself are all "from you".
     {"name": "+1 (555) 010-0000", "members": [person("No Name", OWNER["number"])], "messages": [
         {"from": me, "text": "reminder: dentist 3pm wed", "minutes_ago": 6000}]},
-    # Older chats, so there are more than 15 and the cap is exercised.
+    # None of your texts: the voice comes from step 4's pick.
     {"name": "Coach Ray", "members": [person("Coach Ray", "+15550100101")], "messages": [
         {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
     # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
@@ -78,6 +78,7 @@ chats += [
         {"from": "Jonathan Smith", "text": "bbq at mine saturday if ur free", "minutes_ago": 24980},
         {"from": me, "text": "will do", "minutes_ago": 24970}]},
     # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
+    # The oldest chat: past the first sync's 15, so the cap is exercised.
     {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
         {"from": "Tia Brooks", "text": "did you see the video", "minutes_ago": 30000},
         {"from": me, "text": "yes 😂😂😂", "minutes_ago": 29990},
@@ -86,9 +87,6 @@ chats += [
         {"from": "Tia Brooks", "text": "love you", "minutes_ago": 29960},
         {"from": me, "text": "love you more 🥹❤️✨", "minutes_ago": 29950},
         {"from": "Tia Brooks", "text": "are we still on for brunch?", "minutes_ago": 29940}]},
-    {"name": "Kevin (landlord)", "members": [person("Kevin (landlord)", "+15550100111")], "messages": [
-        {"from": "Kevin (landlord)", "text": "Plumber coming Tuesday between 9 and 12", "minutes_ago": 20000},
-        {"from": me, "text": "sounds good thanks", "minutes_ago": 19990}]},
 ]
 
 CAP = 15  # the first sync's chat cap (ShortcutBridge.firstChats)

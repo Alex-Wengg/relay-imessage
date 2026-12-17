@@ -44,7 +44,7 @@ struct MockView: View {
             } header: {
                 Text("Mock chats")
             } footer: {
-                Text("16 made-up chats, 1 to 12 texts each: Mom, Work crew, two Sams, Jonathan (say Johnny), Tia (emoji), a number that isn't in Contacts… Every member is you: when Relay texts them, the text goes to \(model.ownerHandle.isEmpty ? "your number" : model.ownerHandle)\(second.isEmpty ? "" : " (Dana: \(second))"). While they're in, Setup → Your voice uses two of them, with their voice guides. Your own picks come back when you remove them.")
+                Text("15 made-up chats, 1 to 12 texts each: Mom, Work crew, two Sams, Jonathan (say Johnny), Tia (emoji), a number that isn't in Contacts… Every member is you: when Relay texts them, the text goes to \(model.ownerHandle.isEmpty ? "your number" : model.ownerHandle)\(second.isEmpty ? "" : " (Dana: \(second))"). While they're in, Setup → Your voice uses two of them, with their voice guides. Your own picks come back when you remove them.")
             }
 
             if model.hasSamples {

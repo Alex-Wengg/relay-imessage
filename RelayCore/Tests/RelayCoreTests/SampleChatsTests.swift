@@ -8,7 +8,7 @@ final class SampleChatsTests: XCTestCase {
     func testSampleSendsOnlyReachYou() throws {
         let store = try MessageStore.inMemory()
         let n = try SampleChats.install(json: Data(contentsOf: fixture), store: store, mine: "+16475550123", second: "me@example.com")
-        XCTAssertEqual(n, 16, "every named chat; the nameless group is rejected as in a real sync")
+        XCTAssertEqual(n, 15, "every named chat; the nameless group is rejected as in a real sync")
         let people = try store.conversations().flatMap(\.participants)
         XCTAssertEqual(Set(people.map(\.handle)), ["+16475550123", "me@example.com"], "every member is you, each with a number")
         // A group send goes to you once, not once per made-up member.

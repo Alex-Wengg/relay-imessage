@@ -659,34 +659,18 @@
    ]
   },
   {
-   "text": "sounds good thanks",
-   "minutes_ago": 19990,
-   "from": "",
-   "chatId": "",
-   "chatName": "Kevin (landlord)",
-   "members": [
-    {
-     "name": "Kevin (landlord)",
-     "phones": "+15550100111",
-     "emails": ""
-    }
-   ]
-  },
-  {
-   "text": "Plumber coming Tuesday between 9 and 12",
-   "minutes_ago": 20000,
-   "from": "Kevin (landlord)",
-   "chatId": "",
-   "chatName": "Kevin (landlord)",
-   "members": ""
-  },
-  {
    "text": "will do",
    "minutes_ago": 24970,
    "from": "",
    "chatId": "",
    "chatName": "Jonathan Smith",
-   "members": ""
+   "members": [
+    {
+     "name": "Jonathan Smith",
+     "phones": "+15550100121",
+     "emails": ""
+    }
+   ]
   },
   {
    "text": "bbq at mine saturday if ur free",
