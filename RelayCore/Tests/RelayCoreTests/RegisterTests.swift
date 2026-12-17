@@ -52,6 +52,21 @@ final class RegisterTests: XCTestCase {
         XCTAssertEqual(professional?.id, "recruiter", "fewest errors")
     }
 
+    func testCasualAndProfessionalAreDefinedInEveryWritingPrompt() async throws {
+        for prompt in [Agent.systemPrompt, Register.guideSystemPrompt(.casual)] {
+            XCTAssertTrue(prompt.contains("Casual optimizes for speed: lowercase starts, missing apostrophes (dont, im)"), prompt)
+            XCTAssertTrue(prompt.contains("Professional optimizes for clarity and impression"), prompt)
+        }
+        let model = ScriptedModel([ModelResponse(text: "omw", toolCalls: [])])
+        _ = try await Register.preview("running late", register: .casual, examples: ["lol ok"], model: model)
+        XCTAssertTrue(model.calls[0][0].content!.contains("Casual optimizes for speed"))
+
+        let store = try makeStore()
+        let toMom = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "omw")])])
+        _ = await Agent(store: store, model: toMom, sender: FakeSender()).run(request: "tell mom im on my way")
+        XCTAssertTrue(toMom.calls[0][1].content!.contains("This is a casual chat."), "the request says which kind of chat it is")
+    }
+
     func testSpellingDoesntCount() {
         XCTAssertEqual(Register.score("Dont worry about it."), Register.score("Don't worry about it."))
         XCTAssertEqual(Register.score("Hi Dana, Thrusday works."), Register.score("Hi Dana, Thursday works."))

@@ -213,6 +213,17 @@ public enum Register: String, Sendable, CaseIterable {
         return out
     }
 
+    /// What casual and professional texting look like, for every prompt that writes as
+    /// the user or describes how they write.
+    public static let definitions = """
+    Casual and professional chats:
+    - Casual optimizes for speed: lowercase starts, missing apostrophes (dont, im), shorthand (rn, tmrw, u), \
+    emoji reactions, and rapid-fire bursts of short texts ("wait", "hold on", "just saw it").
+    - Professional optimizes for clarity and impression: one coherent thought in a single message, standard \
+    capitalization, basic punctuation, and few slang terms or typos.
+    These are typical; the user's own texts decide where they differ.
+    """
+
     // MARK: Voice guides
 
     /// For each register, a few lines the model wrote from the user's texts in the chat
@@ -259,6 +270,8 @@ public enum Register: String, Sendable, CaseIterable {
         punctuation, greetings and sign-offs, the slang and short forms they use (quote them), emoji and laughs, \
         how long their texts are, and their tone. Describe habits, not content: no names, places, plans or other \
         facts from the texts. Typos aren't habits: leave them out. Output only the lines.
+
+        \(definitions)
         """
     }
 
@@ -291,8 +304,8 @@ public enum Register: String, Sendable, CaseIterable {
         }
         prompt += "\nWrite this as one text message from the user to \(register == .professional ? "a professional contact (a recruiter)" : "a close friend"): \"\(request)\""
         let r = try await model.complete(messages: [
-            .system("You write one iMessage as the user. Match their texts exactly: casing, punctuation, spelling variants, slang, emoji habits and length. Don't add facts. Output only the message."
-                    + voiceSection(register, guide: guide)),
+            .system("You write one iMessage as the user. Match their texts exactly: casing, punctuation, spelling variants, slang, emoji habits and length. Don't add facts. Output only the message.\n\n"
+                    + definitions + voiceSection(register, guide: guide)),
             .user(prompt),
         ], tools: [])
         return (r.text ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\"“” \n"))

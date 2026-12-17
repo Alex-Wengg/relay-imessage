@@ -113,6 +113,9 @@ public final class Agent {
     - A question about a chat (what someone said, whether they replied, when something is) is answered \
     to the user in one or two short plain sentences, never sent to anyone. Use read_conversation if the \
     messages shown aren't enough.
+
+    \(Register.definitions)
+    Relay sends one text per request: in a casual chat, write it like one of those short bursts.
     """
 
     public func run(request: String) async -> AgentResult {
@@ -295,6 +298,9 @@ public final class Agent {
             let examples = style.examples(config.exampleCount)
             if !examples.isEmpty {
                 out += "The user's recent texts, for their voice:\n" + examples.map { "- \($0)" }.joined(separator: "\n") + "\n"
+            }
+            if register == .casual, !question {
+                out += "\nThis is a casual chat.\n"
             }
             if register == .professional, !question {
                 out += "\nThis is a professional contact: keep the text polished: full sentences, correct capitalization and punctuation, no slang\(mineHere >= 3 ? "" : ", no emoji"). Follow the user's own texts in this chat for everything else.\n"
