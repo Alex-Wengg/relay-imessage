@@ -117,7 +117,8 @@ public final class Agent {
 
     \(Register.definitions)
     Decide from the chat which kind it is (who they are to the user, how the two of them write there) and \
-    write in that voice. Relay sends one text per request: in a casual chat, write it like one of those short bursts.
+    write in that voice only: no words, spellings or shorthand from the other voice. Relay sends one text per \
+    request: in a casual chat, write it like one of those short bursts.
     """
 
     /// Which chat a request is for, found on the device with no model call.
