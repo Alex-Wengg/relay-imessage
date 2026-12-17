@@ -20,39 +20,13 @@ final class RegisterTests: XCTestCase {
         }
     }
 
-    func testShorthandAndMissingApostrophesAreCasualButTyposAreNot() {
-        XCTAssertLessThan(Register.score("Dont worry about it."), Register.score("Don't worry about it."),
-                          "the same text, minus the apostrophe, reads more casual")
-        XCTAssertLessThanOrEqual(Register.score("im down"), -3)
-        XCTAssertLessThan(Register.score("See you tmrw."), Register.score("See you tomorrow."))
-        // A fat-finger typo in a polite text changes nothing.
+    func testSpellingDoesntCountButRepliesNeverCopyTypos() {
+        XCTAssertEqual(Register.score("Dont worry about it."), Register.score("Don't worry about it."),
+                       "missing apostrophes are common in professional texts too")
         XCTAssertEqual(Register.score("Hi Dana, sorry for teh delay. Thursday works for me."),
-                       Register.score("Hi Dana, sorry for the delay. Thursday works for me."))
-        XCTAssertGreaterThanOrEqual(Register.score("Hi Dana, sorry for teh delay. Thursday works for me."), 2)
-        // Real words that look like bare contractions don't count.
-        XCTAssertFalse(Register.hasBareContraction("Well, we were ill. Its fine, lets go."))
-        XCTAssertTrue(Register.hasBareContraction("ok im here"))
-        XCTAssertFalse(Register.hasBareContraction("ok I’m here"), "curly apostrophe")
-        XCTAssertTrue(Register.hasApostropheContraction("ok I’m here"))
-    }
-
-    func testTheApostropheHabitIsMeasuredAndNeverTheTypos() {
-        var bare = StyleProfile(scope: "")
-        bare.measure(["im down", "dont worry", "cant make it tonight", "yea"])
-        XCTAssertEqual(bare.bareContractionShare, 1)
-        XCTAssertTrue(bare.render().contains("drops the apostrophe"), bare.render())
-        XCTAssertTrue(Register.card(["im down", "dont worry", "cant make it tonight"]).contains("no apostrophes (im, dont)"))
-
-        var marked = StyleProfile(scope: "")
-        marked.measure(["I'm here.", "I don't know yet.", "Sounds good."])
-        XCTAssertEqual(marked.bareContractionShare, 0)
-        XCTAssertTrue(marked.render().contains("keeps apostrophes"), marked.render())
-
-        var few = StyleProfile(scope: "")
-        few.measure(["im down", "sounds good"])
-        XCTAssertNil(few.bareContractionShare, "one text isn't a habit")
-
-        XCTAssertTrue(Agent.systemPrompt.contains("never accidental typos"))
+                       Register.score("Hi Dana, sorry for the delay. Thursday works for me."), "a typo changes nothing")
+        XCTAssertLessThan(Register.score("See you tmrw."), Register.score("See you tomorrow."), "shorthand still reads casual")
+        XCTAssertTrue(Agent.systemPrompt.contains("but never their typos"), Agent.systemPrompt)
     }
 
     func testDetect() {

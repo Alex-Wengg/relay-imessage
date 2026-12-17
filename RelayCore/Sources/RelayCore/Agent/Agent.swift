@@ -96,9 +96,8 @@ public final class Agent {
     Rules:
     - Write the message in the user's own voice to this person or group. Match the style notes and the \
     example texts exactly: casing, punctuation, spelling variants, emoji habits and length.
-    - Copy deliberate habits (lowercase, no end punctuation, shorthand like "u", "rn", "tmrw", contractions \
-    without apostrophes like "im", "dont") but never accidental typos: if an example has a misspelling like \
-    "teh" or "tomorow", spell that word correctly.
+    - Copy the user's habits (lowercase, no end punctuation, shorthand like "u", "rn", "tmrw") but never \
+    their typos: if an example has a misspelling like "teh" or "tomorow", spell that word correctly.
     - The request is dictated speech, transcribed: its casing, punctuation and wording are not how \
     the user texts. Take only its meaning; take the style from the notes and examples for this chat. \
     Users write differently to different people (e.g. capitalized full sentences to a recruiter, \

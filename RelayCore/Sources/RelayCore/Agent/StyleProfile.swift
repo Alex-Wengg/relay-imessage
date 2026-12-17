@@ -20,9 +20,6 @@ public struct StyleProfile: Equatable, Sendable {
     public var laughs: [String: Int] = [:]
     /// Family -> the form this user uses most, e.g. "yeah" -> "yea".
     public var variants: [String: String] = [:]
-    /// Of the user's texts with a contraction, the share typed without the apostrophe
-    /// ("im", "dont"). Nil with fewer than 2 such texts.
-    public var bareContractionShare: Double?
     /// Share of the user's texts sent right after another of their own (within 90 s).
     public var splitShare = 0.0
     /// Recent distinct texts by the user, newest first: this chat first, then other chats.
@@ -147,9 +144,6 @@ public struct StyleProfile: Equatable, Sendable {
             }
         }
         lowercaseStartShare = letterStarts > 0 ? Double(lowerStarts) / Double(letterStarts) : 0
-        let bare = texts.filter(Register.hasBareContraction).count
-        let marked = texts.filter { Register.hasApostropheContraction($0) && !Register.hasBareContraction($0) }.count
-        bareContractionShare = bare + marked >= 2 ? Double(bare) / Double(bare + marked) : nil
         endPeriodShare = Double(period) / n
         endExclaimShare = Double(exclaim) / n
         endQuestionShare = Double(question) / n
@@ -188,10 +182,6 @@ public struct StyleProfile: Equatable, Sendable {
             lines.append("often ends with a period (\(Self.percent(endPeriodShare)))")
         }
         if endExclaimShare >= 0.2 { lines.append("uses '!' often (\(Self.percent(endExclaimShare)))") }
-        if let bare = bareContractionShare {
-            if bare >= 0.6 { lines.append("drops the apostrophe in contractions: 'im', 'dont', 'cant' (\(Self.percent(bare)))") }
-            else if bare <= 0.2 { lines.append("keeps apostrophes in contractions: \"I'm\", \"don't\"") }
-        }
         let preferred = variants.sorted { $0.key < $1.key }.compactMap { family, form -> String? in
             let plain = form.replacingOccurrences(of: "'", with: "")
             return plain == family ? nil : "says '\(form)' not '\(family)'"
