@@ -59,25 +59,31 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(try store.outboxItem(id: old.id)?.status, .failed)
     }
 
-    func testFullWindowLeavesAGapThatIsFilledNext() throws {
+    func testFirstSyncKeepsTenPerChatThenReadsOnlyWhatsNew() throws {
         let store = try MessageStore.inMemory()
-        try store.setState("sync.limit", "2")
         let now = Date()
         let first = try ShortcutBridge.nextWindow(store: store, now: now)
-        XCTAssertEqual(first.kind, "new")
-        XCTAssertEqual(first.start.timeIntervalSince1970, now.addingTimeInterval(-30 * 86_400).timeIntervalSince1970, accuracy: 1)
-        // The window came back full: the oldest message read was 2 days ago.
-        try store.importMessages([IncomingMessage(guid: "a", conversationID: "c", isFromMe: false, text: "x", date: now.addingTimeInterval(-60)),
-                                  IncomingMessage(guid: "b", conversationID: "c", isFromMe: false, text: "y", date: now.addingTimeInterval(-2 * 86_400))], source: "t")
-        try ShortcutBridge.recordImport(store: store, received: 2, oldest: now.addingTimeInterval(-2 * 86_400))
-        let gap = try ShortcutBridge.nextWindow(store: store, now: now)
-        XCTAssertEqual(gap.kind, "gap")
-        XCTAssertEqual(gap.start, first.start)
-        XCTAssertEqual(gap.end.timeIntervalSince1970, now.addingTimeInterval(-2 * 86_400 + 1).timeIntervalSince1970, accuracy: 0.01)
-        try ShortcutBridge.recordImport(store: store, received: 1, oldest: now.addingTimeInterval(-20 * 86_400))
+        XCTAssertEqual(first.kind, "first")
+        XCTAssertEqual(first.limit, ShortcutBridge.firstLimit)
+        // A busy chat with 30 messages and a quiet one with 3.
+        let busy = (0..<30).map { IncomingMessage(guid: "b\($0)", conversationID: "busy", isFromMe: $0 % 2 == 0, text: "\($0)",
+                                                  date: now.addingTimeInterval(Double(-$0 * 60))) }
+        let quiet = (0..<3).map { IncomingMessage(guid: "q\($0)", conversationID: "quiet", isFromMe: false, text: "\($0)",
+                                                  date: now.addingTimeInterval(Double(-$0 * 3600))) }
+        let kept = try ShortcutBridge.messagesToKeep(busy + quiet, store: store)
+        XCTAssertEqual(kept.filter { $0.conversationID == "busy" }.count, 10)
+        XCTAssertEqual(Set(kept.filter { $0.conversationID == "busy" }.map(\.guid)), Set((0..<10).map { "b\($0)" }), "the newest ten")
+        XCTAssertEqual(kept.filter { $0.conversationID == "quiet" }.count, 3)
+        try store.importMessages(kept, source: "t")
+        try ShortcutBridge.finishImport(store: store)
+
         let next = try ShortcutBridge.nextWindow(store: store, now: now)
-        XCTAssertEqual(next.kind, "new", "the gap came back short, so it's closed")
-        XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-60 - 300).timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(next.kind, "new")
+        XCTAssertNil(next.perChat)
+        XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-300).timeIntervalSince1970, accuracy: 1)
+        let fresh = (0..<25).map { IncomingMessage(guid: "n\($0)", conversationID: "busy", isFromMe: false, text: "new",
+                                                   date: now.addingTimeInterval(Double($0))) }
+        XCTAssertEqual(try ShortcutBridge.messagesToKeep(fresh, store: store).count, 25, "new messages are all kept")
     }
 
     func testSetupTestTextGoesToYourNumberOnly() throws {

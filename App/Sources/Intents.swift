@@ -34,14 +34,15 @@ struct ImportMessagesIntent: AppIntent {
         // A few raw items stay on the device so Setup can show what the Shortcut sent.
         try? store.setState("debug.lastPayload", items.prefix(3).joined(separator: "\n\n"))
         try? store.setState("debug.lastRejected", parsed.rejected.prefix(3).joined(separator: "\n\n"))
-        let result = try store.importMessages(parsed.messages, rejected: parsed.rejected.count, source: source)
+        let keep = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
+        let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source)
         let keys = items.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .map { $0.keys.sorted().joined(separator: ",") } ?? "(not JSON)"
-        let mine = parsed.messages.filter(\.isFromMe).count
+        let mine = keep.filter(\.isFromMe).count
         let groups = parsed.messages.filter { $0.isGroup == true }.count
         let withMembers = parsed.messages.filter { !$0.participants.isEmpty }.count
-        relayLog.notice("import: \(items.count, privacy: .public) items, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
-        try ShortcutBridge.recordImport(store: store, received: items.count, oldest: parsed.messages.map(\.date).min())
+        relayLog.notice("import: \(items.count, privacy: .public) items, \(keep.count, privacy: .public) kept, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
+        try ShortcutBridge.finishImport(store: store)
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: result.description)

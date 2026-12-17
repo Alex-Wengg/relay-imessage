@@ -119,8 +119,8 @@ relay("ConfirmSentIntent", requestID=text(out(send, "Dictionary", key("id"))))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFControlFlowMode=2)
 
 # 2. Sync: fetch the date range Relay asks for and save it.
-comment("Sync: Relay says which dates to read (the first time, the last 30 days; after that, "
-        "only what's new). Each message becomes a few plain fields, saved on this iPhone.")
+comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
+        "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
 window = relay("GetSyncWindowIntent")
 wdict = get_dictionary(out(window, "Sync Window", as_(TEXT)))
 start, end = uid(), uid()

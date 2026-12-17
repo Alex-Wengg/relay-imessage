@@ -7,30 +7,36 @@ public enum ShortcutBridge {
 
     // MARK: Sync windows
 
-    /// A date range for Find Messages. "new" reads from just before the newest stored
-    /// message; "gap" goes back for messages a full window had to leave out.
+    /// A date range for Find Messages. The first one reads a small slice: the newest
+    /// messages, of which at most `perChat` per chat are kept. Later ones read only
+    /// what's new since the newest stored message.
     public struct Window: Codable, Equatable {
         public var kind: String
         public var start: Date
         public var end: Date
         public var limit: Int
+        public var perChat: Int?
     }
 
+    /// Setup reads this many of the newest messages and keeps this many per chat: Ben's
+    /// "10 messages per channel". Importing through Shortcuts is slow and heats the phone.
+    public static let firstLimit = 150
+    public static let firstPerChat = 10
     public static let firstSyncDays: Double = 30
-    public static let defaultLimit = 300
+    /// Later syncs read everything new, up to this many at once.
+    public static let newLimit = 300
     /// Re-read a few minutes before the newest stored message: messages with equal or
     /// slightly late timestamps aren't missed, and the repeats are dropped as duplicates.
     static let overlap: TimeInterval = 5 * 60
 
     public static func nextWindow(store: MessageStore, now: Date = Date()) throws -> Window {
-        let limit = (try store.state("sync.limit")).flatMap(Int.init) ?? defaultLimit
         let window: Window
-        if let gap = try load(Window.self, "sync.gap", store), try store.state("sync.lastKind") != "gap" {
-            window = Window(kind: "gap", start: gap.start, end: gap.end, limit: limit)
-        } else if let cursor = try store.syncCursor() {
-            window = Window(kind: "new", start: cursor.addingTimeInterval(-overlap), end: now.addingTimeInterval(3600), limit: limit)
+        if let cursor = try store.syncCursor() {
+            window = Window(kind: "new", start: cursor.addingTimeInterval(-overlap), end: now.addingTimeInterval(3600),
+                            limit: newLimit, perChat: nil)
         } else {
-            window = Window(kind: "new", start: now.addingTimeInterval(-firstSyncDays * 86_400), end: now.addingTimeInterval(3600), limit: limit)
+            window = Window(kind: "first", start: now.addingTimeInterval(-firstSyncDays * 86_400), end: now.addingTimeInterval(3600),
+                            limit: firstLimit, perChat: firstPerChat)
         }
         try save(window, "sync.window", store)
         return window
@@ -43,20 +49,17 @@ public enum ShortcutBridge {
         return encode(["kind": w.kind, "start": iso.string(from: w.start), "end": iso.string(from: w.end), "limit": String(w.limit)])
     }
 
-    /// After an import: if the window came back full, the older part of it wasn't read,
-    /// so it's remembered as a gap for a later run. A gap that came back short is closed.
-    public static func recordImport(store: MessageStore, received: Int, oldest: Date?) throws {
-        guard let window = try load(Window.self, "sync.window", store) else { return }
-        var gap = try load(Window.self, "sync.gap", store)
-        if received >= window.limit, let oldest, oldest > window.start {
-            let missed = Window(kind: "gap", start: window.start, end: oldest.addingTimeInterval(1), limit: window.limit)
-            gap = gap.map { Window(kind: "gap", start: min($0.start, missed.start), end: max($0.end, missed.end), limit: window.limit) } ?? missed
-            if window.kind == "gap" { gap = missed }
-        } else if window.kind == "gap" {
-            gap = nil
-        }
-        try save(gap, "sync.gap", store)
-        try store.setState("sync.lastKind", window.kind)
+    /// The messages to store from what the Shortcut read: on the first sync, the newest
+    /// `perChat` of each chat; after that, all of them.
+    public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
+        guard let perChat = try load(Window.self, "sync.window", store)?.perChat else { return messages }
+        return Dictionary(grouping: messages, by: \.conversationID).values
+            .flatMap { $0.sorted { $0.date > $1.date }.prefix(perChat) }
+            .sorted { $0.date < $1.date }
+    }
+
+    /// The window has been used.
+    public static func finishImport(store: MessageStore) throws {
         try store.setState("sync.window", nil)
     }
 
