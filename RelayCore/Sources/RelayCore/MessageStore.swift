@@ -347,6 +347,14 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
+    /// Drops a conversation's texts still waiting to go, e.g. an earlier setup test.
+    public func cancelPending(conversationID: String, reason: String) throws {
+        try queue.sync {
+            _ = try db.run("UPDATE outbox SET status = 'failed', error = ? WHERE conversation_id = ? AND status = 'pending'",
+                           [.text(reason), .text(conversationID)])
+        }
+    }
+
     /// The newest sent text in a conversation, if any.
     public func lastSent(conversationID: String) throws -> OutboxItem? {
         try queue.sync {

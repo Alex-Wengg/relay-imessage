@@ -100,6 +100,16 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertNotEqual(try ShortcutBridge.queueSetupTest(store: store, to: "+1 647 555 0199").id, item.id, "a new number gets its own test")
     }
 
+    func testTappingStartTwiceQueuesOneTestText() throws {
+        let store = try MessageStore.inMemory()
+        let first = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
+        let second = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
+        XCTAssertEqual(try store.outboxItem(id: first.id)?.status, .failed)
+        XCTAssertNotEqual(try ShortcutBridge.nextSend(store: store), "none")
+        XCTAssertEqual(try ShortcutBridge.nextSend(store: store), "none", "only one test text goes out")
+        XCTAssertEqual(try store.outboxItem(id: second.id)?.status, .sending)
+    }
+
     func testFirstSyncKeepsOnlyTheMostRecentChats() throws {
         let store = try MessageStore.inMemory()
         let now = Date()
