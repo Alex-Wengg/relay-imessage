@@ -174,8 +174,36 @@ public struct Resolver {
         scored.sort { $0.score > $1.score }
         let top = scored.first
         let second = scored.dropFirst().first
-        let confident = top.map { $0.score >= Self.confidentScore && (second == nil || $0.score - second!.score >= Self.confidentMargin) } ?? false
+        var confident = top.map { $0.score >= Self.confidentScore && (second == nil || $0.score - second!.score >= Self.confidentMargin) } ?? false
+        // The word after the verb names who it's for ("tell tia brunch is still on"): if it
+        // doesn't fit the winner, the winner matched on the message itself ("brunch"), so
+        // it isn't a clear match.
+        if confident, let top, let who = Self.recipientWord(reqTokens), !fits(who, top.conversation) { confident = false }
         return Resolution(candidates: Array(scored.prefix(limit)), confident: confident)
+    }
+
+    /// The word right after the command verb, where the person or chat is named: "tia" in
+    /// "tell tia brunch is still on", "work" in "ask the work chat…". Nil when there's no
+    /// verb, or the word points instead of naming ("that", "them").
+    static func recipientWord(_ tokens: [String]) -> String? {
+        let verbs: Set<String> = ["tell", "text", "ask", "reply", "respond", "message", "msg", "let", "answer", "write"]
+        let skip: Set<String> = ["to", "the", "my", "back", "our"]
+        guard let v = tokens.firstIndex(where: verbs.contains),
+              let who = tokens[(v + 1)...].first(where: { !skip.contains($0) }) else { return nil }
+        let pointers: Set<String> = ["that", "this", "them", "him", "her", "it", "they", "last", "latest", "newest", "me", "everyone", "everybody"]
+        return pointers.contains(who) ? nil : who
+    }
+
+    /// Whether the word names this chat: its name or a nickname of it, one letter off, an
+    /// alias, a relationship ("mother" for Mom), a group word for a group, or a group member.
+    func fits(_ word: String, _ conv: Conversation) -> Bool {
+        let names = Set(([Self.tokens(conv.name)] + conv.participants.compactMap { $0.name.map(Self.tokens) }).flatMap { $0 })
+        let aliasWords = Set(aliases.filter { $0.value == conv.id }.keys.flatMap(Self.tokens))
+        if names.contains(word) || aliasWords.contains(word) { return true }
+        if names.contains(where: { Self.sameName(word, $0) }) { return true }
+        if word.count >= 4, names.contains(where: { $0.count >= 4 && Self.osaDistance(word, $0) == 1 }) { return true }
+        if Self.relationshipFamilies.contains(where: { $0.contains(word) && !names.union(aliasWords).isDisjoint(with: $0) }) { return true }
+        return conv.isGroup && Self.groupWords.contains(word)
     }
 
     // MARK: Text helpers

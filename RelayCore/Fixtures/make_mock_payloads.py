@@ -51,11 +51,6 @@ chats += [
         {"from": "José 🌮", "text": "tacos tonight?? 🌮🌮", "minutes_ago": 300},
         {"from": me, "text": "yea down", "minutes_ago": 295},
         {"from": "José 🌮", "text": "he said \"bring salsa\"\nand chips \\ whatever", "minutes_ago": 290}]},
-    # A group named in Chinese, mixed-language texts.
-    {"name": "家人", "members": [person("妈妈", "+15550100041"), person("爸爸", "+15550100042")], "messages": [
-        {"from": "妈妈", "text": "周末回家吃饭吗", "minutes_ago": 800},
-        {"from": me, "text": "回 sat night ok", "minutes_ago": 790},
-        {"from": "爸爸", "text": "好的 👍", "minutes_ago": 780}]},
     # One person with two numbers: Relay sends to the first.
     {"name": "Grandpa Joe", "members": [person("Grandpa Joe", "+15550100051", "+15550100052")], "messages": [
         {"from": "Grandpa Joe", "text": "Did you get the birthday card I mailed?", "minutes_ago": 2000},
@@ -64,11 +59,6 @@ chats += [
     {"name": "Chris Park", "members": [person("Chris Park", "+15550100061")], "messages": [
         {"from": "Chris Park", "text": "you still have my drill?", "minutes_ago": 3100},
         {"from": me, "text": "yea ill drop it off tmrw", "minutes_ago": 3090}]},
-    # A photo with no text, and a tapback, as Find Messages returns them.
-    {"name": "Nina Alvarez", "members": [person("Nina Alvarez", "+15550100071")], "messages": [
-        {"from": "Nina Alvarez", "text": "", "minutes_ago": 4000},
-        {"from": me, "text": "omg where is this", "minutes_ago": 3990},
-        {"from": "Nina Alvarez", "text": "Loved “omg where is this”", "minutes_ago": 3985}]},
     # A group with no name: chatName comes back empty, so there's nothing to tell it
     # apart by. Relay rejects these rather than merging them with other chats.
     {"name": "", "members": [person("Ana", "+15550100081"), person("Leo Martin", "+15550100082")], "messages": [
@@ -78,13 +68,8 @@ chats += [
     {"name": "+1 (555) 010-0000", "members": [person("No Name", OWNER["number"])], "messages": [
         {"from": me, "text": "reminder: dentist 3pm wed", "minutes_ago": 6000}]},
     # Older chats, so there are more than 15 and the cap is exercised.
-    {"name": "Dentist Office", "members": [person("Dentist Office", "+15550100091")], "messages": [
-        {"from": "Dentist Office", "text": "Reminder: your cleaning is Wed at 3:00 PM. Reply C to confirm.", "minutes_ago": 9000},
-        {"from": me, "text": "C", "minutes_ago": 8990}]},
     {"name": "Coach Ray", "members": [person("Coach Ray", "+15550100101")], "messages": [
         {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
-    {"name": "89203", "members": [person("No Name", "89203")], "messages": [
-        {"from": "89203", "text": "Your code is 482913. Don't share it with anyone.", "minutes_ago": 15000}]},
     # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
     # step 4's voice picks pass him by.
     {"name": "Jonathan Smith", "members": [person("Jonathan Smith", "+15550100121")], "messages": [

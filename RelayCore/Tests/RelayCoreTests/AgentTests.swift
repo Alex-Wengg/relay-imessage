@@ -78,6 +78,14 @@ final class ResolverTests: XCTestCase {
         XCTAssertFalse(Resolver.sameName("will", "william"), "an ordinary word isn't a nickname")
     }
 
+    func testAChatNamedInTheMessageIsNotTheRecipient() throws {
+        // "work" names the work group, but the text is for Tia, who has no chat here.
+        let r = try resolver(makeStore()).resolve("tell tia the work thing is done")
+        XCTAssertFalse(r.confident)
+        XCTAssertTrue(try resolver(makeStore()).resolve("tell the work crew i'm on it").confident)
+        XCTAssertTrue(try resolver(makeStore()).resolve("text my mother happy birthday").confident)
+    }
+
     func testRequestsThatPointAtTheTextYouJustSaw() {
         for yes in ["reply to that for me", "respond to this guy", "let them know I'll be 5 min late", "tell her yes",
                     "reply to the last text", "reply", "what did she say?"] {

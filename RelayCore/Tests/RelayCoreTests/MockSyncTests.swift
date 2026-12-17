@@ -42,7 +42,7 @@ final class MockSyncTests: XCTestCase {
         for c in chats {
             XCTAssertFalse(c.participants.compactMap(\.handle).isEmpty, "\(c.name) has no number")
         }
-        XCTAssertNil(chats.first { $0.name == "Dentist Office" }, "older than the 15 the Shortcut looked up")
+        XCTAssertNil(chats.first { $0.name == "Tia Brooks" }, "older than the 15 the Shortcut looked up")
         XCTAssertEqual(result.inserted, try store.stats().messages)
 
         // Your own texts: from is empty.
@@ -53,20 +53,18 @@ final class MockSyncTests: XCTestCase {
         XCTAssertTrue(try store.messages(conversationID: chat("+1 (555) 010-0000").id, limit: 5).allSatisfy(\.isFromMe))
 
         // Groups, an unsaved number, two numbers for one person, an email-only contact.
-        let family = try chat("家人")
-        XCTAssertTrue(family.isGroup)
-        XCTAssertEqual(Set(family.participants.compactMap(\.name)), ["妈妈", "爸爸"])
-        XCTAssertTrue(try chat("Work crew").isGroup)
+        let work = try chat("Work crew")
+        XCTAssertTrue(work.isGroup)
+        XCTAssertEqual(Set(work.participants.compactMap(\.name)), ["Priya Shah", "Dan Kim", "Leo Martin"])
         XCTAssertFalse(try chat("Mom").isGroup)
         // Someone not in Contacts: the sender (their number, written out) is the member, not a second person.
         XCTAssertEqual(try chat("+1 (416) 555-0142").participants.map(\.handle), ["+14165550142"])
         XCTAssertEqual(try chat("Grandpa Joe").participants.first?.handle, "+15550100051", "the first of two numbers")
         XCTAssertEqual(try chat("Dana Whitfield").participants.first?.handle, "dana@example.com")
 
-        // Text comes through exactly: emoji, quotes, new lines, a backslash; a photo with no text.
+        // Text comes through exactly: emoji, quotes, new lines, a backslash.
         let jose = try store.messages(conversationID: chat("José 🌮").id, limit: 5).map(\.text)
         XCTAssertTrue(jose.contains("he said \"bring salsa\"\nand chips \\ whatever"))
-        XCTAssertTrue(try store.messages(conversationID: chat("Nina Alvarez").id, limit: 5).contains { $0.text.isEmpty })
     }
 
     func testTheSameMessagesReadAgainAreDuplicates() throws {

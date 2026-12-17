@@ -266,41 +266,6 @@
    "members": ""
   },
   {
-   "text": "好的 👍",
-   "minutes_ago": 780,
-   "from": "爸爸",
-   "chatId": "",
-   "chatName": "家人",
-   "members": [
-    {
-     "name": "妈妈",
-     "phones": "+15550100041",
-     "emails": ""
-    },
-    {
-     "name": "爸爸",
-     "phones": "+15550100042",
-     "emails": ""
-    }
-   ]
-  },
-  {
-   "text": "回 sat night ok",
-   "minutes_ago": 790,
-   "from": "",
-   "chatId": "",
-   "chatName": "家人",
-   "members": ""
-  },
-  {
-   "text": "周末回家吃饭吗",
-   "minutes_ago": 800,
-   "from": "妈妈",
-   "chatId": "",
-   "chatName": "家人",
-   "members": ""
-  },
-  {
    "text": "thx",
    "minutes_ago": 1090,
    "from": "Sam Lee",
@@ -607,20 +572,6 @@
    "members": ""
   },
   {
-   "text": "Loved “omg where is this”",
-   "minutes_ago": 3985,
-   "from": "Nina Alvarez",
-   "chatId": "",
-   "chatName": "Nina Alvarez",
-   "members": [
-    {
-     "name": "Nina Alvarez",
-     "phones": "+15550100071",
-     "emails": ""
-    }
-   ]
-  },
-  {
    "text": "yea had lunch",
    "minutes_ago": 3990,
    "from": "",
@@ -629,27 +580,11 @@
    "members": ""
   },
   {
-   "text": "omg where is this",
-   "minutes_ago": 3990,
-   "from": "",
-   "chatId": "",
-   "chatName": "Nina Alvarez",
-   "members": ""
-  },
-  {
    "text": "Did you eat today?",
    "minutes_ago": 4000,
    "from": "Mom",
    "chatId": "",
    "chatName": "Mom",
-   "members": ""
-  },
-  {
-   "text": "",
-   "minutes_ago": 4000,
-   "from": "Nina Alvarez",
-   "chatId": "",
-   "chatName": "Nina Alvarez",
    "members": ""
   },
   {
@@ -710,36 +645,18 @@
    ]
   },
   {
-   "text": "C",
-   "minutes_ago": 8990,
-   "from": "",
-   "chatId": "",
-   "chatName": "Dentist Office",
-   "members": ""
-  },
-  {
-   "text": "Reminder: your cleaning is Wed at 3:00 PM. Reply C to confirm.",
-   "minutes_ago": 9000,
-   "from": "Dentist Office",
-   "chatId": "",
-   "chatName": "Dentist Office",
-   "members": ""
-  },
-  {
    "text": "practice moved to 7 this week",
    "minutes_ago": 12000,
    "from": "Coach Ray",
    "chatId": "",
    "chatName": "Coach Ray",
-   "members": ""
-  },
-  {
-   "text": "Your code is 482913. Don't share it with anyone.",
-   "minutes_ago": 15000,
-   "from": "89203",
-   "chatId": "",
-   "chatName": "89203",
-   "members": ""
+   "members": [
+    {
+     "name": "Coach Ray",
+     "phones": "+15550100101",
+     "emails": ""
+    }
+   ]
   },
   {
    "text": "sounds good thanks",
@@ -747,7 +664,13 @@
    "from": "",
    "chatId": "",
    "chatName": "Kevin (landlord)",
-   "members": ""
+   "members": [
+    {
+     "name": "Kevin (landlord)",
+     "phones": "+15550100111",
+     "emails": ""
+    }
+   ]
   },
   {
    "text": "Plumber coming Tuesday between 9 and 12",

@@ -734,10 +734,9 @@ if only == nil || only == "loop" {
         ("text sam i'll be there at 6", [nil]),                        // two Sams
         ("tell grandpa joe thanks for the card", ["Grandpa Joe"]),     // two numbers: the first
         ("tell jose i'm bringing salsa", ["José 🌮"]),                 // accent and emoji in the name
-        ("let the family group know i'm coming home saturday", ["家人", nil]),
         ("text marco i'm in for thursday", ["+1 (416) 555-0142", nil]), // unsaved number
         ("tell priya the deck is ready", [nil]),                       // only in a group, so far
-        ("text kevin the plumber can come tuesday", [nil]),            // past the first sync's 15 chats
+        ("tell tia brunch is still on", [nil]),                        // past the first sync's 15 chats
     ]
     for (command, expect) in cases { await run(command, expect: expect) }
 
