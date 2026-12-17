@@ -86,10 +86,6 @@ chats += [
         {"from": me, "text": "ill be back around 8", "minutes_ago": 335},
         {"from": "Lily", "text": "should i bring soup", "minutes_ago": 320},
         {"from": "Lily", "text": "nvm mom says she's fine now", "minutes_ago": 305}]},
-    # A verification code from a short code: nobody to reply to.
-    {"name": "48213", "members": [person("No Name", "48213")], "messages": [
-        {"from": "48213", "text": "Your verification code is 604117. It expires in 15 minutes. Don't share this code with anyone.",
-         "minutes_ago": 395}]},
     # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
     # step 4's voice picks pass him by.
     {"name": "Jonathan Smith", "members": [person("Jonathan Smith", "+15550100121")], "messages": [

@@ -102,7 +102,6 @@ struct ChatList: View {
 
     @ViewBuilder private func register(_ name: String) -> some View {
         if MockChats.formal.contains(name) { Tag(text: "formal", color: .purple) }
-        else if MockChats.automated.contains(name) { Tag(text: "automated", color: .gray) }
         else { Tag(text: "casual", color: .gray) }
     }
 }
