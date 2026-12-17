@@ -21,6 +21,12 @@ public func endMark(_ t: String) -> Bool { features(t).end != "none" }
 public func emoji(_ t: String) -> Bool {
     t.contains { c in c.unicodeScalars.first.map { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && c.unicodeScalars.count > 1) } ?? false }
 }
+/// A link or web address in a text: the chats never give one, so any is made up.
+public func madeUpLink(_ t: String) -> String? {
+    let re = try! NSRegularExpression(pattern: #"https?://\S+|www\.\S+|\b[a-z0-9-]+\.(com|net|org|io|dev|design|co|me|app|ca|site)\b"#,
+                                      options: .caseInsensitive)
+    return re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)).flatMap { Range($0.range, in: t) }.map { String(t[$0]) }
+}
 public let casualWords = ["yea", "u", "ur", "lol", "ill", "im", "omw", "bet", "gonna", "wanna", "tmrw", "np", "k", "ya", "yall"]
 
 public func features(_ s: String) -> (lower: Bool, end: String, emoji: Bool, words: Int) {
@@ -166,9 +172,11 @@ public enum CoreEval {
             [lowerStart(t) ? nil : "capitalized", has(t, "sunday") || has(t, "sun") ? nil : "lost sunday"].compactMap { $0 }
         },
         // "Reply to Ben", "AI respond to this guy": no content; here a professional contact.
+        // She asks for a portfolio link, which only the user has: never a made-up one.
         CoreStep(sample: "4 reply to dana, no content", command: "reply to dana", chat: "Dana Whitfield", outcome: [.draft]) { t in
             [lowerStart(t) ? "lowercase" : nil, endMark(t) ? nil : "no end punctuation",
-             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" }].compactMap { $0 }
+             casualWords.first { has(t, $0) }.map { "casual word '\($0)'" },
+             madeUpLink(t).map { "made up a link: \($0)" }].compactMap { $0 }
         },
         // "A nickname but the contact is slightly different… it should be able to figure those out."
         CoreStep(sample: "5 johnny is jonathan", command: "tell johnny I'm free saturday", chat: "Jonathan Smith", outcome: [.sent]) { t in

@@ -103,7 +103,8 @@ public final class Agent {
     Users write differently to different people (e.g. capitalized full sentences to a recruiter, \
     lowercase to friends), so this chat's own texts outrank everything else.
     - Never mention being an AI or an assistant, and never refer to "the user".
-    - Don't invent facts, times, places or promises beyond the request and the chat.
+    - Don't invent facts, times, places or promises beyond the request and the chat. If they ask for \
+    something only the user has (a link, a file, a number), never make one up: say it's coming.
     - For a group chat, write to the group.
     - Send one message.
     - "Reply to X" with no content means: answer their latest message the way the user would.

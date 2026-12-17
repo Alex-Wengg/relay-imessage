@@ -6,9 +6,9 @@
  },
  "first_import": [
   {
-   "text": "yea ill bring it",
-   "minutes_ago": 25,
-   "from": "",
+   "text": "sick. meet at the gym at 11?",
+   "minutes_ago": 20,
+   "from": "Jordan Reyes",
    "chatId": "",
    "chatName": "Jordan Reyes",
    "members": [
@@ -20,6 +20,14 @@
    ]
   },
   {
+   "text": "yea ill bring it",
+   "minutes_ago": 25,
+   "from": "",
+   "chatId": "",
+   "chatName": "Jordan Reyes",
+   "members": ""
+  },
+  {
    "text": "like 11? can u grab the rope",
    "minutes_ago": 30,
    "from": "Jordan Reyes",
@@ -28,15 +36,37 @@
    "members": ""
   },
   {
-   "text": "yea 9 at the usual spot",
-   "minutes_ago": 35,
-   "from": "",
+   "text": "perfect, want me to grab ur usual?",
+   "minutes_ago": 30,
+   "from": "Sam Lee",
    "chatId": "",
    "chatName": "Sam Lee",
    "members": [
     {
      "name": "Sam Lee",
      "phones": "+15550100003",
+     "emails": ""
+    }
+   ]
+  },
+  {
+   "text": "yea 9 at the usual spot",
+   "minutes_ago": 35,
+   "from": "",
+   "chatId": "",
+   "chatName": "Sam Lee",
+   "members": ""
+  },
+  {
+   "text": "She'll be so happy. Don't forget!",
+   "minutes_ago": 40,
+   "from": "Mom",
+   "chatId": "",
+   "chatName": "Mom",
+   "members": [
+    {
+     "name": "Mom",
+     "phones": "+15550100002",
      "emails": ""
     }
    ]
@@ -55,13 +85,7 @@
    "from": "",
    "chatId": "",
    "chatName": "Mom",
-   "members": [
-    {
-     "name": "Mom",
-     "phones": "+15550100002",
-     "emails": ""
-    }
-   ]
+   "members": ""
   },
   {
    "text": "Call grandma this week, it's her birthday Thursday",
@@ -72,9 +96,9 @@
    "members": ""
   },
   {
-   "text": "1030 works",
-   "minutes_ago": 55,
-   "from": "",
+   "text": "ok moved it. can someone take notes tmrw?",
+   "minutes_ago": 50,
+   "from": "Priya Shah",
    "chatId": "",
    "chatName": "Work crew",
    "members": [
@@ -94,6 +118,14 @@
      "emails": ""
     }
    ]
+  },
+  {
+   "text": "1030 works",
+   "minutes_ago": 55,
+   "from": "",
+   "chatId": "",
+   "chatName": "Work crew",
+   "members": ""
   },
   {
    "text": "10:30 works better for me",
@@ -128,9 +160,9 @@
    "members": ""
   },
   {
-   "text": "Thursday at 11 works for me. Thanks for letting me know.",
-   "minutes_ago": 110,
-   "from": "",
+   "text": "Great. I'll send the invite shortly. Could you share your portfolio link before then?",
+   "minutes_ago": 100,
+   "from": "Dana Whitfield",
    "chatId": "",
    "chatName": "Dana Whitfield",
    "members": [
@@ -142,6 +174,14 @@
    ]
   },
   {
+   "text": "Thursday at 11 works for me. Thanks for letting me know.",
+   "minutes_ago": 110,
+   "from": "",
+   "chatId": "",
+   "chatName": "Dana Whitfield",
+   "members": ""
+  },
+  {
    "text": "Quick update: the team asked to move it to Thursday at 11am. Does that still work?",
    "minutes_ago": 120,
    "from": "Dana Whitfield",
@@ -150,9 +190,9 @@
    "members": ""
   },
   {
-   "text": "12 pls im not waking up early 😂",
-   "minutes_ago": 195,
-   "from": "",
+   "text": "fine 12 it is. who's booking?",
+   "minutes_ago": 190,
+   "from": "Maya",
    "chatId": "",
    "chatName": "Brunch club",
    "members": [
@@ -174,6 +214,14 @@
    ]
   },
   {
+   "text": "12 pls im not waking up early 😂",
+   "minutes_ago": 195,
+   "from": "",
+   "chatId": "",
+   "chatName": "Brunch club",
+   "members": ""
+  },
+  {
    "text": "11 or 12",
    "minutes_ago": 200,
    "from": "Chris",
@@ -182,9 +230,9 @@
    "members": ""
   },
   {
-   "text": "tues works",
-   "minutes_ago": 290,
-   "from": "",
+   "text": "bet. bring ur shoes this time",
+   "minutes_ago": 285,
+   "from": "Sam Ortiz",
    "chatId": "",
    "chatName": "Sam Ortiz",
    "members": [
@@ -194,6 +242,14 @@
      "emails": ""
     }
    ]
+  },
+  {
+   "text": "tues works",
+   "minutes_ago": 290,
+   "from": "",
+   "chatId": "",
+   "chatName": "Sam Ortiz",
+   "members": ""
   },
   {
    "text": "he said \"bring salsa\"\nand chips \\ whatever",
@@ -448,9 +504,9 @@
    "members": ""
   },
   {
-   "text": "yea got it thank you!! love you",
-   "minutes_ago": 1990,
-   "from": "",
+   "text": "Good. Call me this weekend, I want to hear about the new job.",
+   "minutes_ago": 1980,
+   "from": "Grandpa Joe",
    "chatId": "",
    "chatName": "Grandpa Joe",
    "members": [
@@ -460,6 +516,14 @@
      "emails": ""
     }
    ]
+  },
+  {
+   "text": "yea got it thank you!! love you",
+   "minutes_ago": 1990,
+   "from": "",
+   "chatId": "",
+   "chatName": "Grandpa Joe",
+   "members": ""
   },
   {
    "text": "nice ty",
@@ -659,9 +723,9 @@
    ]
   },
   {
-   "text": "will do",
-   "minutes_ago": 24970,
-   "from": "",
+   "text": "cool lmk if ur bringing anyone",
+   "minutes_ago": 24960,
+   "from": "Jonathan Smith",
    "chatId": "",
    "chatName": "Jonathan Smith",
    "members": [
@@ -671,6 +735,14 @@
      "emails": ""
     }
    ]
+  },
+  {
+   "text": "will do",
+   "minutes_ago": 24970,
+   "from": "",
+   "chatId": "",
+   "chatName": "Jonathan Smith",
+   "members": ""
   },
   {
    "text": "bbq at mine saturday if ur free",
@@ -795,12 +867,20 @@
      "members": ""
     },
     {
+     "text": "sick. meet at the gym at 11?",
+     "minutes_ago": 25,
+     "from": "Jordan Reyes",
+     "chatId": "",
+     "chatName": "Jordan Reyes",
+     "members": []
+    },
+    {
      "text": "yea ill bring it",
      "minutes_ago": 30,
      "from": "",
      "chatId": "",
      "chatName": "Jordan Reyes",
-     "members": []
+     "members": ""
     },
     {
      "text": "like 11? can u grab the rope",
@@ -809,14 +889,6 @@
      "chatId": "",
      "chatName": "Jordan Reyes",
      "members": ""
-    },
-    {
-     "text": "yea 9 at the usual spot",
-     "minutes_ago": 40,
-     "from": "",
-     "chatId": "",
-     "chatName": "Sam Lee",
-     "members": []
     }
    ]
   },

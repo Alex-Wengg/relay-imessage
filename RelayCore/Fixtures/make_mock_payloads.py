@@ -40,6 +40,22 @@ for c in base["conversations"]:
                                 "minutes_ago": m["minutes_ago"]} for m in c["messages"]]})
 
 me = ""
+# The eval's chats end with your text (the hide-one-reply eval hides it). Here most chats
+# end the way a phone's do when Relay is needed: someone texted you and is waiting.
+waiting = {
+    "Jordan Reyes": ("Jordan Reyes", "sick. meet at the gym at 11?", 20),
+    "Sam Lee": ("Sam Lee", "perfect, want me to grab ur usual?", 30),
+    "Mom": ("Mom", "She'll be so happy. Don't forget!", 40),
+    "Work crew": ("Priya Shah", "ok moved it. can someone take notes tmrw?", 50),
+    "Dana Whitfield": ("Dana Whitfield", "Great. I'll send the invite shortly. Could you share your portfolio link before then?", 100),
+    "Brunch club": ("Maya", "fine 12 it is. who's booking?", 190),
+    "Sam Ortiz": ("Sam Ortiz", "bet. bring ur shoes this time", 285),
+}
+for c in chats:
+    if c["name"] in waiting:
+        sender, text, minutes = waiting[c["name"]]
+        c["messages"].append({"from": sender, "text": text, "minutes_ago": minutes})
+
 chats += [
     # A number not saved in Contacts: Shortcuts calls the person "No Name".
     {"name": "+1 (416) 555-0142", "members": [person("No Name", "+14165550142")], "messages": [
@@ -54,7 +70,8 @@ chats += [
     # One person with two numbers: Relay sends to the first.
     {"name": "Grandpa Joe", "members": [person("Grandpa Joe", "+15550100051", "+15550100052")], "messages": [
         {"from": "Grandpa Joe", "text": "Did you get the birthday card I mailed?", "minutes_ago": 2000},
-        {"from": me, "text": "yea got it thank you!! love you", "minutes_ago": 1990}]},
+        {"from": me, "text": "yea got it thank you!! love you", "minutes_ago": 1990},
+        {"from": "Grandpa Joe", "text": "Good. Call me this weekend, I want to hear about the new job.", "minutes_ago": 1980}]},
     # Another Chris, in a one-on-one chat (there's one in Brunch club too).
     {"name": "Chris Park", "members": [person("Chris Park", "+15550100061")], "messages": [
         {"from": "Chris Park", "text": "you still have my drill?", "minutes_ago": 3100},
@@ -76,7 +93,8 @@ chats += [
         {"from": "Jonathan Smith", "text": "you around this weekend?", "minutes_ago": 25000},
         {"from": me, "text": "yea prob", "minutes_ago": 24990},
         {"from": "Jonathan Smith", "text": "bbq at mine saturday if ur free", "minutes_ago": 24980},
-        {"from": me, "text": "will do", "minutes_ago": 24970}]},
+        {"from": me, "text": "will do", "minutes_ago": 24970},
+        {"from": "Jonathan Smith", "text": "cool lmk if ur bringing anyone", "minutes_ago": 24960}]},
     # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
     # The oldest chat: past the first sync's 15, so the cap is exercised.
     {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
