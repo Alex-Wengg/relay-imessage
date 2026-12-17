@@ -41,6 +41,52 @@ public struct Resolver {
         ["husband", "hubby"],
     ]
 
+    /// Common English nicknames, each with the names it's short for: "johnny" finds
+    /// Jonathan Smith with nothing saved. Words that are also ordinary words ("will",
+    /// "bill", "pat", "rob") are left out, so "i will be late" doesn't find William.
+    static let nicknameFamilies: [[String]] = [
+        ["john", "jon", "johnny", "jonny", "jonathan", "jack"], ["michael", "mike", "mikey", "mick"],
+        ["robert", "robbie", "bob", "bobby"], ["william", "liam", "billy", "willy"], ["james", "jim", "jimmy", "jamie"],
+        ["richard", "rick", "ricky"], ["thomas", "tom", "tommy"], ["christopher", "chris", "topher"],
+        ["christina", "christine", "chris", "chrissy", "tina"], ["daniel", "dan", "danny"], ["danielle", "dani"],
+        ["david", "dave", "davey"], ["joseph", "joe", "joey"], ["joshua", "josh"], ["matthew", "matt", "matty"],
+        ["nicholas", "nick", "nicky"], ["nicole", "nikki"], ["anthony", "tony"], ["andrew", "andy", "drew"],
+        ["benjamin", "ben", "benny", "benji"], ["samuel", "sam", "sammy"], ["samantha", "sam", "sammy"],
+        ["alexander", "alex", "xander"], ["alexandra", "alex", "lexi"], ["alexis", "alex", "lexi"],
+        ["elizabeth", "liz", "lizzie", "beth", "eliza", "libby"], ["katherine", "kate", "katie", "kathy", "kat"],
+        ["catherine", "kate", "katie", "cathy", "cat"], ["jennifer", "jen", "jenny"], ["jessica", "jess", "jessie"],
+        ["margaret", "maggie", "meg", "peggy"], ["rebecca", "becca", "becky"], ["stephen", "steve", "stevie"],
+        ["steven", "steve", "stevie"], ["timothy", "tim", "timmy"], ["edward", "eddie", "ted", "teddy"],
+        ["theodore", "theo", "ted", "teddy"], ["charles", "charlie", "chuck"], ["gregory", "greg"],
+        ["jeffrey", "jeff"], ["kenneth", "kenny"], ["zachary", "zach", "zack"], ["jacob", "jake"],
+        ["nathan", "nate"], ["nathaniel", "nate"], ["patrick", "paddy"], ["patricia", "patty", "trish"],
+        ["victoria", "vicky", "tori"], ["abigail", "abby"], ["isabella", "izzy", "bella"], ["isabel", "izzy"],
+        ["gabriel", "gabe"], ["gabriella", "gabby"], ["gabrielle", "gabby"], ["deborah", "deb", "debbie"],
+        ["susan", "suzy"], ["olivia", "liv"], ["natalie", "nat"], ["natasha", "nat", "tasha"],
+        ["madison", "maddie"], ["madeline", "maddie"], ["emily", "emmy"], ["kimberly", "kim"],
+        ["leonard", "leo", "lenny"], ["lawrence", "larry"], ["ronald", "ronnie"], ["douglas", "doug"],
+        ["francesca", "frankie"], ["franklin", "frankie"], ["josephine", "josie"], ["jonah", "jon"],
+    ]
+
+    /// True when one name is a nickname of the other ("johnny" and "jonathan").
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        a != b && nicknameFamilies.contains { $0.contains(a) && $0.contains(b) }
+    }
+
+    /// "Reply to that", "respond to this guy", "let them know…", "tell her yes", "what did
+    /// he say": the request points at someone without naming them. Relay takes it to mean
+    /// the text that came in last, the one you just saw.
+    public static func pointsAtLatest(_ request: String) -> Bool {
+        let t = tokens(request)
+        let pointers: Set<String> = ["that", "this", "them", "him", "her", "it", "they", "last", "latest", "newest"]
+        if isQuestion(request) { return !t.filter(["he", "she", "they", "him", "her", "them"].contains).isEmpty }
+        let verbs: Set<String> = ["reply", "respond", "answer", "tell", "let", "text", "message", "msg", "ask", "write"]
+        guard let v = t.firstIndex(where: verbs.contains) else { return false }
+        let skip: Set<String> = ["back", "to", "the", "for", "me"]
+        guard let next = t[(v + 1)...].first(where: { !skip.contains($0) }) else { return true }  // "reply for me"
+        return pointers.contains(next)
+    }
+
     static let groupWords: Set<String> = [
         "group", "gc", "groupchat", "chat", "team", "crew", "squad", "everyone", "everybody", "guys", "fam", "family",
     ]
@@ -89,6 +135,9 @@ public struct Resolver {
                 if nameTokens.contains(t) {
                     score += 4
                     reasons.append("name '\(t)'")
+                } else if let n = nameTokens.first(where: { Self.sameName(t, $0) }) {
+                    score += 3.5
+                    reasons.append("nickname of '\(n)'")
                 } else if t.count >= 4, let n = nameTokens.first(where: { $0.count >= 4 && Self.osaDistance(t, $0) == 1 && !Self.isInflection(t, $0) }) {
                     score += 3
                     reasons.append("close to '\(n)'")

@@ -125,7 +125,22 @@ public final class Agent {
         // 1. Resolve the conversation on the device.
         let conversations = (try? store.conversations(limit: 1000)) ?? []
         let aliases = (try? store.aliases()) ?? [:]
-        let resolution = Resolver(conversations: conversations, aliases: aliases).resolve(request)
+        var resolution = Resolver(conversations: conversations, aliases: aliases).resolve(request)
+        // "Reply to that", "let them know…": no name, so the text that came in last, the
+        // one the user just saw. A short reply still sends, unless it's unclear which text
+        // that is: another chat's text within 2 minutes of it, or none in the last 30.
+        var latest = false
+        var checkFirst = false
+        if !resolution.confident, Resolver.pointsAtLatest(request),
+           let texts = try? store.latestIncoming(limit: 2), let newest = texts.first,
+           let conv = try? store.conversation(id: newest.conversationID) {
+            resolution = Resolver.Resolution(candidates: [Resolver.Candidate(conversation: conv, score: Resolver.confidentScore,
+                                                                             reasons: ["newest text to you"])], confident: true)
+            latest = true
+            let fresh = now().timeIntervalSince(newest.at) <= 30 * 60
+            let alone = texts.count < 2 || newest.at.timeIntervalSince(texts[1].at) > 120
+            checkFirst = !(fresh && alone)
+        }
         result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
         result.resolvedConfidently = resolution.confident
         let resolved = resolution.confident ? resolution.top?.conversation : nil
@@ -138,7 +153,7 @@ public final class Agent {
         let guide = topRegister.flatMap { Register.guide($0, store: store) }
         let system = Self.systemPrompt + (topRegister.map { Register.voiceSection($0, guide: guide) } ?? "")
         var messages: [ChatMessage] = [.system(system),
-                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister))]
+                                       .user(prompt(request: request, resolution: resolution, question: question, register: topRegister, latest: latest))]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -168,7 +183,7 @@ public final class Agent {
                         "error": "nothing was sent: the request is a question about the chats, not a request to text anyone",
                         "hint": "answer the question to the user in one or two short sentences, as plain text"])))
                 } else if call.name == RelayTools.sendMessage {
-                    if let done = await handleSend(call, request: request, resolved: resolved, result: &result, messages: &messages) {
+                    if let done = await handleSend(call, request: request, resolved: checkFirst ? nil : resolved, result: &result, messages: &messages) {
                         return finish(done, start)
                     }
                 } else {
@@ -271,7 +286,8 @@ public final class Agent {
 
     // MARK: Prompt
 
-    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil) -> String {
+    func prompt(request: String, resolution: Resolver.Resolution, question: Bool = false, register known: Register? = nil,
+                latest: Bool = false) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE MMM d, h:mm a"
@@ -292,6 +308,9 @@ public final class Agent {
             }
             let style = StyleProfile.build(chat: chatForStyle, global: voice)
             out += "Conversation (matched on this phone): id \"\(top.id)\"; \(describe(top))\n"
+            if latest {
+                out += "The request names no one, so this is the chat with the newest text to the user, the one they just saw: \"that\", \"them\", \"this guy\" and the like mean this chat.\n"
+            }
             out += "Recent messages, oldest first:\n"
             out += history.isEmpty ? "(none stored)\n" : history.map(line).joined(separator: "\n") + "\n"
             out += "\nHow the user texts in this chat:\n\(style.render())\n"

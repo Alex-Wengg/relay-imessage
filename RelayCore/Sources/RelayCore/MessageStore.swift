@@ -222,6 +222,20 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
+    /// The newest text from someone else in each chat, newest first: the chat "reply to
+    /// that" means.
+    public func latestIncoming(limit: Int = 2) throws -> [(conversationID: String, at: Date)] {
+        try queue.sync {
+            try db.query("""
+                SELECT conversation_id, MAX(sent_at) AS t FROM messages WHERE is_from_me = 0
+                GROUP BY conversation_id ORDER BY t DESC LIMIT ?
+                """, [.int(Int64(limit))]).compactMap { row in
+                guard let id = row["conversation_id"]?.string, let t = row["t"]?.double else { return nil }
+                return (id, Date(timeIntervalSince1970: t))
+            }
+        }
+    }
+
     public func myMessages(limit: Int = 200) throws -> [Message] {
         try queue.sync {
             try db.query("SELECT * FROM messages WHERE is_from_me = 1 ORDER BY sent_at DESC LIMIT ?",

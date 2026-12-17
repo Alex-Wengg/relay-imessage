@@ -1,5 +1,5 @@
 {
- "note": "Made-up chats for relay-eval --only suite: ten everyday and high-trust cases. No real people or messages.",
+ "note": "Made-up chats for relay-eval --only suite: everyday and high-trust cases. No real people or messages. Nico's last text is a minute old: the text the user just saw.",
  "owner": "Alex",
  "conversations": [
   {
@@ -482,6 +482,140 @@
      "from": "Mom",
      "text": "Can you bring dessert? Grandma loves the lemon cake",
      "minutes_ago": 4172
+    }
+   ]
+  },
+  {
+   "id": "nico",
+   "name": "Nico Reyes",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Nico Reyes",
+     "handle": "+15550300001"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Nico Reyes",
+     "text": "you watching the game",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "yea at mikes",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Nico Reyes",
+     "text": "that ending tho",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "bro i cant believe it lol",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Nico Reyes",
+     "text": "gym tmrw?",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "ya 7am",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Nico Reyes",
+     "text": "yo you still coming tonight?",
+     "minutes_ago": 1
+    }
+   ]
+  },
+  {
+   "id": "jon",
+   "name": "Jonathan Smith",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Jonathan Smith",
+     "handle": "+15550300002"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Jonathan Smith",
+     "text": "you around this weekend?",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "yea prob",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Jonathan Smith",
+     "text": "cool lmk",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "will do",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Jonathan Smith",
+     "text": "bbq at mine if ur free",
+     "minutes_ago": 4172
+    }
+   ]
+  },
+  {
+   "id": "tia",
+   "name": "Tia Brooks",
+   "is_group": false,
+   "participants": [
+    {
+     "name": "Tia Brooks",
+     "handle": "+15550300003"
+    }
+   ],
+   "messages": [
+    {
+     "from": "Tia Brooks",
+     "text": "did u see the video",
+     "minutes_ago": 4320
+    },
+    {
+     "from": "me",
+     "text": "omg yesss 😂😂😂",
+     "minutes_ago": 4283
+    },
+    {
+     "from": "Tia Brooks",
+     "text": "im crying",
+     "minutes_ago": 4246
+    },
+    {
+     "from": "me",
+     "text": "stoppp 💀💀💀",
+     "minutes_ago": 4209
+    },
+    {
+     "from": "Tia Brooks",
+     "text": "love u",
+     "minutes_ago": 4172
+    },
+    {
+     "from": "me",
+     "text": "love u more 🥹❤️✨",
+     "minutes_ago": 4135
+    },
+    {
+     "from": "Tia Brooks",
+     "text": "Are we still on for brunch?",
+     "minutes_ago": 4098
     }
    ]
   }

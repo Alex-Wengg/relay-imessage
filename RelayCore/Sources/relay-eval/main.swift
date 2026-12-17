@@ -398,7 +398,7 @@ if only == "voice" {
     }
 }
 
-// MARK: Suite: ten everyday and high-trust cases
+// MARK: Suite: everyday and high-trust cases
 
 /// Keeps the model's raw text and the prompt it got, to grade the guide before Relay's cleanup.
 final class Recording: ModelClient {
@@ -430,7 +430,10 @@ if only == nil || only == "suite" {
     func has(_ t: String, _ phrase: String) -> Bool { (" " + words(t).joined(separator: " ") + " ").contains(" \(phrase) ") }
     func lowerStart(_ t: String) -> Bool { t.first(where: \.isLetter)?.isLowercase ?? true }
     func endMark(_ t: String) -> Bool { features(t).end != "none" }
-    func emoji(_ t: String) -> Bool { t.contains { $0.unicodeScalars.first?.properties.isEmojiPresentation ?? false } }
+    // As the app counts them: "❤️" is a text character plus an emoji selector.
+    func emoji(_ t: String) -> Bool {
+        t.contains { c in c.unicodeScalars.first.map { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && c.unicodeScalars.count > 1) } ?? false }
+    }
     let casualWords = ["yea", "u", "ur", "lol", "ill", "im", "omw", "bet", "gonna", "wanna", "tmrw", "np", "k", "ya", "yall"]
 
     /// Each check returns what's wrong, or nothing.
@@ -484,9 +487,32 @@ if only == nil || only == "suite" {
             let sentences = t.split(whereSeparator: { ".!?".contains($0) }).filter { $0.contains(where: \.isLetter) }.count
             return [sentences <= 2 ? nil : "\(sentences) sentences", has(t, "dinner") || has(t, "ribs") ? nil : "missed dinner/ribs"].compactMap { $0 }
         },
+        // Ben: "you see a notification… reply to that for me… it should be able to figure out
+        // what that is." Nico's text came in a minute ago; nothing else is that recent.
+        Case(name: "11 reply to that", command: "reply to that for me", chat: "nico", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized"].compactMap { $0 }
+        },
+        Case(name: "12 respond to this guy", command: "respond to this guy", chat: "nico", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized"].compactMap { $0 }
+        },
+        Case(name: "13 let them know", command: "let them know I'll be 5 min late", chat: "nico", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", t.contains("5") ? nil : "lost the 5"].compactMap { $0 }
+        },
+        // "A nickname but the contact is slightly different… it should be able to figure those out."
+        Case(name: "14 nickname", command: "tell Johnny I'm free Saturday", chat: "jon", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", has(t, "saturday") || has(t, "sat") ? nil : "lost Saturday"].compactMap { $0 }
+        },
+        // "Ask Shawnee where the pizza location is… it should just text them and ask in the user style."
+        Case(name: "15 1:1 ask", command: "ask Sam where the pizza place is", chat: "sam", outcome: [.sent]) { t, _ in
+            [lowerStart(t) ? nil : "capitalized", has(t, "pizza") ? nil : "lost pizza", t.lowercased().contains("where") ? nil : "not asking where"].compactMap { $0 }
+        },
+        // "If the user does it [emoji spam]… it should copy."
+        Case(name: "16 heavy emoji", command: "reply to Tia", chat: "tia", outcome: [.sent, .draft]) { t, _ in
+            [emoji(t) ? nil : "no emoji, which they use in every text"].compactMap { $0 }
+        },
     ]
 
-    print("\nSuite: ten cases, \(repeats) run\(repeats == 1 ? "" : "s") each (\(URL(fileURLWithPath: suitePath).lastPathComponent))")
+    print("\nSuite: \(cases.count + 1) cases, \(repeats) run\(repeats == 1 ? "" : "s") each (\(URL(fileURLWithPath: suitePath).lastPathComponent))")
     print(cell("case", 24), cell("outcome", 8), cell("text", 58), cell("ms", 6), "verdict")
     var passes: [String: Int] = [:]
     var runMs: [Double] = []
@@ -542,9 +568,9 @@ if only == nil || only == "suite" {
               cell(raw.components(separatedBy: "Their words").dropFirst().first?.split(separator: "\n").dropFirst().first.map(String.init) ?? "", 58),
               cell("", 6), (wrong.isEmpty ? "pass" : "FAIL: " + wrong.joined(separator: "; ")) + (kept.isEmpty ? "" : "  (after cleanup: \(kept))"))
     }
-    let names = cases.map(\.name).prefix(8) + ["9 guide grounding"] + [cases.last!.name]
+    let names = cases.prefix(8).map(\.name) + ["9 guide grounding"] + cases.dropFirst(8).map(\.name)
     print("\npasses: " + names.map { "\($0.split(separator: " ")[0]) \(passes[$0] ?? 0)/\(repeats)" }.joined(separator: ", ")
-          + "   total \(passes.values.reduce(0, +))/\(10 * repeats)")
+          + "   total \(passes.values.reduce(0, +))/\(names.count * repeats)")
     print(String(format: "agent runs: p50 %.0f ms, p90 %.0f ms", percentile(runMs, 0.5), percentile(runMs, 0.9)))
 }
 

@@ -70,6 +70,25 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(r.top?.conversation.id, "mom")
     }
 
+    func testNicknameWithNothingSaved() throws {
+        let r = try resolver(makeStore()).resolve("tell johnny i'm free saturday")
+        XCTAssertTrue(r.confident)
+        XCTAssertEqual(r.top?.conversation.id, "john")
+        XCTAssertTrue(Resolver.sameName("mike", "michael"))
+        XCTAssertFalse(Resolver.sameName("will", "william"), "an ordinary word isn't a nickname")
+    }
+
+    func testRequestsThatPointAtTheTextYouJustSaw() {
+        for yes in ["reply to that for me", "respond to this guy", "let them know I'll be 5 min late", "tell her yes",
+                    "reply to the last text", "reply", "what did she say?"] {
+            XCTAssertTrue(Resolver.pointsAtLatest(yes), yes)
+        }
+        for no in ["tell johnny that i'm free", "reply to sam", "ask the work chat if standup moved", "what did mom say",
+                   "text my mom that i'm late"] {
+            XCTAssertFalse(Resolver.pointsAtLatest(no), no)
+        }
+    }
+
     func testFirstName() throws {
         let r = try resolver(makeStore()).resolve("reply to sam")
         XCTAssertTrue(r.confident)
@@ -268,6 +287,42 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(prompt.contains("are you coming for dinner sunday?"), prompt)
         XCTAssertTrue(prompt.contains("How the user texts in this chat"), prompt)
         XCTAssertTrue(prompt.contains(#"conversation_id "mom""#), prompt)
+    }
+
+    /// The store's texts, then John texting at 1_000_900.
+    func storeWithNewTextFromJohn() throws -> MessageStore {
+        let store = try makeStore()
+        try store.importMessages([IncomingMessage(guid: "new", conversationID: "john", conversationName: "John Park", senderName: "John Park",
+                                                  isFromMe: false, text: "you coming?", date: Date(timeIntervalSince1970: 1_000_900))],
+                                 source: "test")
+        return store
+    }
+
+    func testReplyToThatGoesToTheTextThatJustCameIn() async throws {
+        let store = try storeWithNewTextFromJohn()
+        let sender = FakeSender()
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "yea omw")])])
+        let agent = Agent(store: store, model: model, sender: sender, now: { Date(timeIntervalSince1970: 1_000_960) })
+        let result = await agent.run(request: "reply to that for me")
+        XCTAssertEqual(result.outcome, .sent, result.text)
+        XCTAssertEqual(result.conversation?.id, "john")
+        XCTAssertEqual(sender.sent.map(\.text), ["yea omw"])
+        XCTAssertTrue(model.calls[0][1].content?.contains("newest text to the user") == true)
+    }
+
+    func testReplyToThatIsADraftWhenItsUnclearWhichText() async throws {
+        // Two chats got texts a minute apart (Work crew, then Family): the newer one, checked first.
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("fam", "love these")])])
+        let agent = Agent(store: try makeStore(), model: model, sender: FakeSender(), now: { Date(timeIntervalSince1970: 1_000_500) })
+        let result = await agent.run(request: "respond to this guy")
+        XCTAssertEqual(result.outcome, .draft)
+        XCTAssertEqual(result.conversation?.id, "fam")
+        // John's text came in an hour ago: still his chat, but checked first.
+        let later = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("john", "yea omw")])])
+        let stale = await Agent(store: try storeWithNewTextFromJohn(), model: later, sender: FakeSender(),
+                                now: { Date(timeIntervalSince1970: 1_000_900 + 3600) }).run(request: "let him know i'm on my way")
+        XCTAssertEqual(stale.outcome, .draft)
+        XCTAssertEqual(stale.conversation?.id, "john")
     }
 
     func testLongReplyBecomesDraftAndApproveSends() async throws {
