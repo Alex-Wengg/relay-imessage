@@ -61,6 +61,8 @@ struct OnboardingView: View {
             Instruction(items: ["Tap **Add Shortcut** below.",
                                 "Choose **Shortcuts** in the list. (Not there? Tap **Save to Files**, then open the file in Files.)",
                                 "Tap **Add Shortcut**, then come back to Relay."])
+            Text("Added it before? Delete the old **Relay Messages** in Shortcuts first, or Shortcuts keeps both and Relay may run the old one.")
+                .font(.subheadline).foregroundStyle(.secondary)
 
         case .allow:
             Header(number: 2, title: "Allow reading and sending",
@@ -87,7 +89,9 @@ struct OnboardingView: View {
                 }
             case .failed(let message):
                 Result(ok: false, text: message)
-                if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
+                if message.localizedCaseInsensitiveContains("out of date") {
+                    Button("Add it again") { step = .add }
+                } else if message.localizedCaseInsensitiveContains("find") || message.localizedCaseInsensitiveContains("not found") {
                     Text("The shortcut isn't in Shortcuts yet.").font(.subheadline)
                     Button("Add it again") { step = .add }
                 } else if message.localizedCaseInsensitiveContains("in Settings") {

@@ -178,6 +178,8 @@ final class AppModel: ObservableObject {
         relayLog.notice("callback: \(url.host ?? "", privacy: .public) \(url.query ?? "", privacy: .public)")
         let message = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "errorMessage" })?.value
+        // Kept for Diagnostics: Shortcuts' own error text, never message content.
+        try? store.setState("bridge.lastCallback", "\(ISO8601DateFormatter().string(from: Date())) \(url.host ?? "") \(message ?? "")")
         switch url.host {
         case "synced": syncCallback = .success
         case "sync-failed": syncCallback = .failed(message ?? "The shortcut stopped with an error.")

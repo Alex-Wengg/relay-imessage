@@ -54,8 +54,16 @@ struct GetSyncWindowIntent: AppIntent {
     static let description = IntentDescription("The dates Find Messages should read next: the last 30 days the first time, then only what's new.")
     static let openAppWhenRun = false
 
+    @Parameter(title: "Shortcut Version")
+    var version: String?
+
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try? AppStore.shared.setState("bridge.lastRunAt", ISO8601DateFormatter().string(from: Date()))
+        try? AppStore.shared.setState("bridge.shortcutVersion", version ?? "none")
+        do { try ShortcutBridge.checkVersion(version) } catch let e as ShortcutBridge.OutdatedShortcut {
+            relayLog.notice("sync window refused: shortcut version \(e.found, privacy: .public)")
+            throw RelayIntentError(e.description)
+        }
         let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
         relayLog.notice("sync window: \(window.kind, privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
         return .result(value: ShortcutBridge.json(window))
@@ -95,4 +103,11 @@ struct ConfirmSentIntent: AppIntent {
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         return .result(value: "ok")
     }
+}
+
+/// An error Shortcuts shows as is, and hands back to Relay as x-error's errorMessage.
+struct RelayIntentError: Error, CustomLocalizedStringResourceConvertible {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var localizedStringResource: LocalizedStringResource { LocalizedStringResource(stringLiteral: message) }
 }

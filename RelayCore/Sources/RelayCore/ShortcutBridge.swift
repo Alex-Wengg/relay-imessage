@@ -4,6 +4,22 @@ import Foundation
 /// "Get Dictionary from Input". Kept here, not in the app, so it's tested.
 public enum ShortcutBridge {
     public static let none = "none"
+    /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
+    /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
+    public static let shortcutVersion = 3
+
+    public struct OutdatedShortcut: Error, CustomStringConvertible {
+        public let found: Int
+        public var description: String {
+            "Your Relay Messages shortcut is out of date. In Shortcuts, delete every Relay Messages shortcut, then add it again from Relay."
+        }
+    }
+
+    /// Throws if the Shortcut that's running isn't the one this app ships.
+    public static func checkVersion(_ sent: String?) throws {
+        let found = Int(sent?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
+        if found < shortcutVersion { throw OutdatedShortcut(found: found) }
+    }
 
     // MARK: Sync windows
 

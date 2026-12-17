@@ -123,7 +123,8 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-window = relay("GetSyncWindowIntent")
+VERSION = "3"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+window = relay("GetSyncWindowIntent", version=text(VERSION))
 wdict = get_dictionary(out(window, "Sync Window", as_(TEXT)))
 start, end = uid(), uid()
 add("is.workflow.actions.date", UUID=start, WFDateActionMode="Specified Date",

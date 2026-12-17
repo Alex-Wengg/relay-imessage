@@ -115,6 +115,12 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(kept.count, ShortcutBridge.firstChats * 2)
     }
 
+    func testAnOldShortcutIsCaught() {
+        XCTAssertThrowsError(try ShortcutBridge.checkVersion(nil), "a copy from before versions existed")
+        XCTAssertThrowsError(try ShortcutBridge.checkVersion("2"))
+        XCTAssertNoThrow(try ShortcutBridge.checkVersion(String(ShortcutBridge.shortcutVersion)))
+    }
+
     func testAllMessagesInOneTextAreSplit() throws {
         let a = #"{"text":"see you at 6","date":"1765900000","from":"Mom","chatId":"c1","chatName":"","members":"{\"name\":\"Mom\",\"phones\":\"+1 416 555 0100\"}"}"#
         let b = #"{"text":"ok","date":"1765900060","from":"","chatId":"c1","chatName":"","members":""}"#
