@@ -57,11 +57,14 @@ for c in chats:
         c["messages"].append({"from": sender, "text": text, "minutes_ago": minutes})
 
 chats += [
-    # A number not saved in Contacts: Shortcuts calls the person "No Name".
+    # A recruiter texting from a number not saved in Contacts: Shortcuts calls the person
+    # "No Name"; "tell chris…" should find him. Formal: you asked, followed up, and he's waiting.
     {"name": "+1 (416) 555-0142", "members": [person("No Name", "+14165550142")], "messages": [
-        {"from": "+1 (416) 555-0142", "text": "hey is this alex? its marco from the climbing gym", "minutes_ago": 1500},
-        {"from": me, "text": "yea hey marco whats up", "minutes_ago": 1490},
-        {"from": "+1 (416) 555-0142", "text": "we're doing a bouldering night thurs if you're in", "minutes_ago": 1480}]},
+        {"from": "+1 (416) 555-0142", "text": "Hi Alex, this is Chris Ward from Harbor Search. I'm hiring an ML Infrastructure Engineer for a client in New York and your background stood out. Interested in hearing more?", "minutes_ago": 2900},
+        {"from": me, "text": "hi Chris, thanks for reaching out . the role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
+        {"from": "+1 (416) 555-0142", "text": "Good question, let me check with the client and get back to you.", "minutes_ago": 2870},
+        {"from": me, "text": "hi Chris , just following up in regards to the role . any updates ?\n\nbest,\nAlex", "minutes_ago": 200},
+        {"from": "+1 (416) 555-0142", "text": "Thanks for following up, Alex. Good news, the client is open to remote in Canada. Are you free for a call tomorrow at 11 AM ET?", "minutes_ago": 180}]},
     # Emoji in the name, quotes, new lines and a backslash in the text.
     {"name": "José 🌮", "members": [person("José 🌮", "+15550100031")], "messages": [
         {"from": "José 🌮", "text": "tacos tonight?? 🌮🌮", "minutes_ago": 300},
@@ -72,9 +75,10 @@ chats += [
         {"from": "Grandpa Joe", "text": "Did you get the birthday card I mailed?", "minutes_ago": 2000},
         {"from": me, "text": "yea got it thank you!! love you", "minutes_ago": 1990},
         {"from": "Grandpa Joe", "text": "Good. Call me this weekend, I want to hear about the new job.", "minutes_ago": 1980}]},
-    # None of your texts: the voice comes from step 4's pick.
-    {"name": "Coach Ray", "members": [person("Coach Ray", "+15550100101")], "messages": [
-        {"from": "Coach Ray", "text": "practice moved to 7 this week", "minutes_ago": 12000}]},
+    # A recruiter's first text, none of yours: the voice comes from step 4's pick, and
+    # it should be the professional one.
+    {"name": "Morgan Ellis", "members": [person("Morgan Ellis", "+15550100101")], "messages": [
+        {"from": "Morgan Ellis", "text": "Hi Alex, I'm Morgan with Northline Talent. I'm hiring a Senior Platform Engineer for a Series B fintech, remote across Canada, $170-210K CAD + equity. Would you be open to a quick call this week?", "minutes_ago": 75}]},
     # A family group named in Chinese, with Mom in it: "tell mom…" has her own chat too.
     {"name": "饺子🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],
      "messages": [
@@ -161,7 +165,7 @@ busy = [
     (28, "Brunch club", "Maya", "brunch sunday 11am at the usual?"),
     (31, "Brunch club", "Chris", "im in"),
     (35, "Grandpa Joe", "Grandpa Joe", "Call me when you get a chance. Love, Grandpa"),
-    (39, "+1 (416) 555-0142", "+1 (416) 555-0142", "bouldering night still on thurs?"),
+    (39, "+1 (416) 555-0142", "+1 (416) 555-0142", "Hi Alex, just checking that tomorrow at 11 AM ET still works for our call?"),
     (43, "José 🌮", "José 🌮", "salsa or guac? 🥑"),
     (47, "Leah Park", "Leah Park", "hey! it's leah from the conference, great meeting you"),
     (50, "Jordan Reyes", "Jordan Reyes", "lmk soon"),
