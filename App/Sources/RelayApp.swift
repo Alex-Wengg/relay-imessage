@@ -446,7 +446,7 @@ struct DiagnosticsView: View {
                 if model.syncLog.isEmpty { Text("None yet").foregroundStyle(.secondary) }
                 ForEach(model.syncLog) { e in
                     VStack(alignment: .leading) {
-                        Text("\(e.source): \(e.inserted) new, \(e.duplicates) duplicates, \(e.rejected) unreadable")
+                        Text("\(e.source): \(e.inserted) new, \(e.duplicates) duplicates, \(e.rejected) unreadable\(e.note.map { ", " + $0 } ?? "")")
                         Text(e.at, style: .relative).font(.caption).foregroundStyle(.secondary)
                     }
                 }

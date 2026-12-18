@@ -93,6 +93,65 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(Set(try store.outbox(limit: 10).compactMap(\.messageGUID)), ["g-1", "g-2"])
     }
 
+    func testAnEditedTextIsChangedInPlace() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "dinner at marcos", at: 1_000.25), msg("b", "ok", fromMe: true, at: 1_010)], source: "sync")
+        let r = try store.importMessages([msg("a2", "dinner at luigis", at: 1_000.25), msg("b", "ok", fromMe: true, at: 1_010)], source: "sync")
+        XCTAssertEqual(r.edited, 1)
+        XCTAssertEqual(r.inserted, 0)
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["dinner at luigis", "ok"])
+        XCTAssertEqual(try store.searchText("marcos").count, 0, "search finds the new words only")
+        XCTAssertEqual(try store.searchText("luigis").count, 1)
+    }
+
+    func testTwoTextsAtOneMomentStayTwo() throws {
+        let store = try MessageStore.inMemory()
+        // A photo's caption and a text sent with it can share a time to the millisecond.
+        let both = [msg("a", "look", fromMe: true, at: 1_000), msg("b", "isnt this cute", fromMe: true, at: 1_000)]
+        try store.importMessages([both[0]], source: "sync")
+        let r = try store.importMessages(both, source: "sync")
+        XCTAssertEqual(r.edited, 0)
+        XCTAssertEqual(try store.importMessages(both, source: "sync").edited, 0)
+        XCTAssertEqual(Set(try store.messages(conversationID: "chat-1").map(\.text)), ["look", "isnt this cute"])
+    }
+
+    func testASentTextWhoseTimeMovedIsStoredOnce() throws {
+        let store = try MessageStore.inMemory()
+        // Read just after sending, then again once Apple's server has it, 50 ms later.
+        try store.importMessages([msg("early", "omw", fromMe: true, at: 1_000.926)], source: "sync")
+        let r = try store.importMessages([msg("late", "omw", fromMe: true, at: 1_000.979)], source: "sync")
+        XCTAssertEqual(r.inserted, 0)
+        let kept = try store.messages(conversationID: "chat-1")
+        XCTAssertEqual(kept.map(\.guid), ["late"])
+        XCTAssertEqual(kept[0].date.timeIntervalSince1970, 1_000.979, accuracy: 0.0001)
+        // The same words sent twice a second apart are two texts.
+        let twice = [msg("x", "ok", fromMe: true, at: 2_000), msg("y", "ok", fromMe: true, at: 2_001)]
+        try store.importMessages(twice, source: "sync")
+        try store.importMessages(twice, source: "sync")
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["omw", "ok", "ok"])
+    }
+
+    func testAnUnsentTextIsTakenOut() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "hey", at: 1_000), msg("b", "wrong chat lol", fromMe: true, at: 1_060),
+                                  msg("c", "bet", at: 1_120)], source: "sync")
+        let range = Date(timeIntervalSince1970: 900)...Date(timeIntervalSince1970: 1_200)
+        // Gone from Messages: the read doesn't bring it back.
+        var r = try store.importMessages([msg("a", "hey", at: 1_000), msg("c", "bet", at: 1_120)], source: "sync", removeMissingIn: range)
+        XCTAssertEqual(r.removed, 1)
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["hey", "bet"])
+        XCTAssertEqual(try store.searchText("wrong").count, 0)
+        XCTAssertEqual(try store.syncLog(limit: 1).first?.note, "edited 0, removed 1")
+        // Or it comes back with no words.
+        r = try store.importMessages([msg("a", "hey", at: 1_000), msg("c2", "", at: 1_120)], source: "sync")
+        XCTAssertEqual(r.removed, 1)
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["hey"])
+        XCTAssertEqual(try store.conversation(id: "chat-1")?.lastMessageAt?.timeIntervalSince1970, 1_000)
+        // Without a range, a text the read leaves out stays: the read may have stopped short.
+        r = try store.importMessages([], source: "sync")
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").count, 1)
+    }
+
     func testSavingAContactKeepsOneChat() throws {
         let store = try MessageStore.inMemory()
         let email = "friend@example.com"

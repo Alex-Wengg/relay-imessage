@@ -80,7 +80,8 @@ final class ShortcutBridgeTests: XCTestCase {
         let next = try ShortcutBridge.nextWindow(store: store, now: now)
         XCTAssertEqual(next.kind, "new")
         XCTAssertNil(next.perChat)
-        XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-300).timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-ShortcutBridge.recheck).timeIntervalSince1970, accuracy: 1,
+                       "the last half hour is read again, for edits and unsends")
         let fresh = (0..<25).map { IncomingMessage(guid: "n\($0)", conversationID: "busy", isFromMe: false, text: "new",
                                                    date: now.addingTimeInterval(Double($0))) }
         XCTAssertEqual(try ShortcutBridge.messagesToKeep(fresh, store: store).count, 25, "new messages are all kept")
@@ -96,6 +97,30 @@ final class ShortcutBridgeTests: XCTestCase {
         let kept = try ShortcutBridge.messagesToKeep(msgs, store: store)
         try store.importMessages(kept, source: "t")
         try ShortcutBridge.finishImport(store: store, read: msgs.count, oldest: msgs.map(\.date).min())
+    }
+
+    func testOnlyAWholeReadOfNewTextsCanRemoveAnything() throws {
+        let store = try MessageStore.inMemory()
+        let now = Date()
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 5, rejected: 0, dates: [now]), "not at setup")
+        try run(batch(5, chats: 1, from: now, tag: "a"), store)
+
+        let w = try ShortcutBridge.nextWindow(store: store, now: now)
+        let range = try XCTUnwrap(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [now]))
+        XCTAssertEqual(range.lowerBound, w.start.addingTimeInterval(60))
+        XCTAssertEqual(range.upperBound, now)
+        XCTAssertNotNil(try ShortcutBridge.removalRange(store: store, read: 0, rejected: 0, dates: []), "everything in it was unsent")
+        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: w.limit, rejected: 0, dates: [now]), "a full read may have stopped short")
+        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 1, dates: [now]), "one it couldn't read")
+        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [w.start.addingTimeInterval(-86_400)]),
+                     "dates from another window")
+        // A second run starts before the first is done: neither removes anything.
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [now]))
+        try ShortcutBridge.finishImport(store: store)
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        XCTAssertNotNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [now]), "on its own again")
     }
 
     func testThirtyDaysIsCoveredBySetupWhenTheFirstReadIsShort() throws {

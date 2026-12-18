@@ -80,31 +80,56 @@ public final class MessageStore: @unchecked Sendable {
     /// Adds messages from the Shortcut. Safe to call with the same messages twice: the
     /// Messages GUID is the primary key, so a repeat is counted as a duplicate.
     @discardableResult
-    public func importMessages(_ incoming: [IncomingMessage], rejected: Int = 0, source: String) throws -> ImportResult {
+    /// `removeMissingIn`: a stretch of time this batch read completely (ShortcutBridge.removalRange).
+    /// A stored text in it that didn't come back was unsent or deleted in Messages, and goes.
+    public func importMessages(_ incoming: [IncomingMessage], rejected: Int = 0, source: String,
+                               removeMissingIn: ClosedRange<Date>? = nil) throws -> ImportResult {
         try queue.sync {
             var result = ImportResult()
             result.received = incoming.count + rejected
             result.rejected = rejected
             let now = Date().timeIntervalSince1970
             var touched = Set<String>()
+            /// Chats that lost or changed a text: their last-message time is worked out again.
+            var changed = Set<String>()
+            /// Every text this batch read, by chat, side and moment, edited or not.
+            var present = Set<String>()
+            // Stored texts this read brings back as they are: never taken for an older reading
+            // of another text in it (two texts can share a moment: a photo and its caption).
+            let reread = Set(incoming.map(\.guid))
             try db.transaction {
                 for var m in incoming.sorted(by: { $0.date < $1.date }) {
                     if let same = try sameChat(as: m) { m.conversationID = same }
+                    present.insert(Self.moment(m.conversationID, m.isFromMe, m.date.timeIntervalSince1970))
                     try upsertConversation(m, now: now)
                     touched.insert(m.conversationID)
                     if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(m.guid)]).isEmpty == false {
                         result.duplicates += 1
                         continue
                     }
-                    // Read again under another chat name, a text gets another derived ID: the
-                    // same chat, side, time and words make it the same text.
-                    if try db.query("""
-                        SELECT 1 FROM messages WHERE conversation_id = ? AND is_from_me = ? AND text = ? AND ABS(sent_at - ?) < 0.001
-                        """, [.text(m.conversationID), .int(m.isFromMe ? 1 : 0), .text(m.text),
-                              .double(m.date.timeIntervalSince1970)]).isEmpty == false {
+                    // The same words from the same side at (nearly) the same time are the same
+                    // text, read under another chat name, or a sent text whose time moved once
+                    // Apple's server had it. It takes this reading's ID and time.
+                    if let old = try sameText(as: m, notIn: reread) {
+                        try retag(old, as: m)
                         result.duplicates += 1
                         continue
                     }
+                    // A stored text read again at its moment with other words was edited; with
+                    // none, unsent.
+                    if let old = try storedAtSameMoment(as: m, notIn: reread) {
+                        if m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            try deleteMessage(guid: old)
+                            result.removed += 1
+                        } else {
+                            try retag(old, as: m)
+                            result.edited += 1
+                        }
+                        changed.insert(m.conversationID)
+                        continue
+                    }
+                    // Nothing to read (a photo, a sticker, an unsent text): nothing to keep.
+                    if m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
                     if m.isFromMe, try reconcileSent(m) {
                         result.reconciled += 1
                         continue
@@ -117,11 +142,29 @@ public final class MessageStore: @unchecked Sendable {
                         result.justIn.append(name)
                     }
                 }
+                if let range = removeMissingIn {
+                    for row in try db.query("""
+                        SELECT guid, conversation_id, is_from_me, sent_at FROM messages
+                        WHERE sent_at BETWEEN ? AND ? AND guid NOT LIKE 'local:%' AND conversation_id NOT LIKE ?
+                        """, [.double(range.lowerBound.timeIntervalSince1970), .double(range.upperBound.timeIntervalSince1970),
+                              .text(SampleChats.prefix + "%")]) {
+                        guard let guid = row["guid"]?.string, let conv = row["conversation_id"]?.string,
+                              !present.contains(Self.moment(conv, row["is_from_me"]?.int == 1, row["sent_at"]?.double ?? 0)) else { continue }
+                        try deleteMessage(guid: guid)
+                        result.removed += 1
+                        changed.insert(conv)
+                    }
+                }
+                for id in changed {
+                    try db.run("UPDATE conversations SET last_message_at = (SELECT MAX(sent_at) FROM messages WHERE conversation_id = ?) WHERE id = ?",
+                               [.text(id), .text(id)])
+                }
+                let note = result.edited + result.removed > 0 ? "edited \(result.edited), removed \(result.removed)" : nil
                 try db.run("""
                     INSERT INTO sync_log(at, source, received, inserted, duplicates, rejected, note)
-                    VALUES (?, ?, ?, ?, ?, ?, NULL)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, [.double(now), .text(source), .int(Int64(result.received)), .int(Int64(result.inserted)),
-                          .int(Int64(result.duplicates)), .int(Int64(result.rejected))])
+                          .int(Int64(result.duplicates)), .int(Int64(result.rejected)), note.dbValue])
             }
             result.conversations = touched.count
             return result
@@ -208,6 +251,52 @@ public final class MessageStore: @unchecked Sendable {
                   m.service.dbValue, .text(source), .double(now)])
         try db.run("INSERT INTO messages_fts(text, guid, conversation_id) VALUES (?, ?, ?)",
                    [.text(m.text), .text(m.guid), .text(m.conversationID)])
+    }
+
+    /// A text by chat, side and moment (to the millisecond): what stays the same when it's edited.
+    static func moment(_ conversationID: String, _ fromMe: Bool, _ sentAt: Double) -> String {
+        "\(conversationID)\u{1F}\(fromMe ? 1 : 0)\u{1F}\(Int64((sentAt * 1000).rounded()))"
+    }
+
+    /// How far a sent text's time moves once Apple's server has it (50 ms on an iPhone 17
+    /// Pro Max): read before and after, it's the same text.
+    static let sentTimeDrift: TimeInterval = 2
+
+    /// A stored text with `m`'s words, side and (nearly) time, not read again as it is.
+    /// Relay's own unsynced copies are left to reconcileSent.
+    private func sameText(as m: IncomingMessage, notIn reread: Set<String>) throws -> String? {
+        try db.query("""
+            SELECT guid FROM messages
+            WHERE conversation_id = ? AND is_from_me = ? AND text = ? AND ABS(sent_at - ?) < ? AND guid NOT LIKE 'local:%'
+            ORDER BY ABS(sent_at - ?)
+            """, [.text(m.conversationID), .int(m.isFromMe ? 1 : 0), .text(m.text), .double(m.date.timeIntervalSince1970),
+                  .double(m.isFromMe ? Self.sentTimeDrift : 0.001), .double(m.date.timeIntervalSince1970)])
+            .compactMap { $0["guid"]?.string }.first { !reread.contains($0) }
+    }
+
+    /// A stored text from the same side and sender at the same moment with other words, not
+    /// read again as it is: the one `m` is an edit of.
+    private func storedAtSameMoment(as m: IncomingMessage, notIn reread: Set<String>) throws -> String? {
+        try db.query("""
+            SELECT guid FROM messages
+            WHERE conversation_id = ? AND is_from_me = ? AND ABS(sent_at - ?) < 0.001 AND text != ?
+              AND COALESCE(sender_name, '') = ? AND guid NOT LIKE 'local:%'
+            """, [.text(m.conversationID), .int(m.isFromMe ? 1 : 0), .double(m.date.timeIntervalSince1970), .text(m.text),
+                  .text(m.isFromMe ? "" : (m.senderName ?? ""))])
+            .compactMap { $0["guid"]?.string }.first { !reread.contains($0) }
+    }
+
+    /// A stored text takes a newer reading's ID, time and words.
+    private func retag(_ old: String, as m: IncomingMessage) throws {
+        try db.run("UPDATE messages SET guid = ?, sent_at = ?, text = ? WHERE guid = ?",
+                   [.text(m.guid), .double(m.date.timeIntervalSince1970), .text(m.text), .text(old)])
+        try db.run("UPDATE messages_fts SET guid = ?, text = ? WHERE guid = ?", [.text(m.guid), .text(m.text), .text(old)])
+        try db.run("UPDATE outbox SET message_guid = ? WHERE message_guid = ?", [.text(m.guid), .text(old)])
+    }
+
+    private func deleteMessage(guid: String) throws {
+        try db.run("DELETE FROM messages WHERE guid = ?", [.text(guid)])
+        try db.run("DELETE FROM messages_fts WHERE guid = ?", [.text(guid)])
     }
 
     /// If the agent already recorded this outgoing message under a provisional ID, swap
@@ -365,6 +454,8 @@ public final class MessageStore: @unchecked Sendable {
         public var inserted: Int
         public var duplicates: Int
         public var rejected: Int
+        /// "edited N, removed N" when a sync changed or took out stored texts.
+        public var note: String?
     }
 
     public func syncLog(limit: Int = 20) throws -> [SyncLogEntry] {
@@ -373,7 +464,7 @@ public final class MessageStore: @unchecked Sendable {
                 SyncLogEntry(id: $0["id"]?.int ?? 0, at: Date(timeIntervalSince1970: $0["at"]?.double ?? 0),
                              source: $0["source"]?.string ?? "", received: $0["received"]?.int ?? 0,
                              inserted: $0["inserted"]?.int ?? 0, duplicates: $0["duplicates"]?.int ?? 0,
-                             rejected: $0["rejected"]?.int ?? 0)
+                             rejected: $0["rejected"]?.int ?? 0, note: $0["note"]?.string)
             }
         }
     }

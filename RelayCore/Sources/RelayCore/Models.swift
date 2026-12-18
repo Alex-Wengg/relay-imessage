@@ -71,6 +71,10 @@ public struct ImportResult: Equatable, Sendable, CustomStringConvertible {
     public var duplicates = 0
     public var reconciled = 0
     public var rejected = 0
+    /// Stored texts read again with other words (edited in Messages).
+    public var edited = 0
+    /// Stored texts gone from Messages (unsent or deleted), taken out.
+    public var removed = 0
     public var conversations = 0
     /// Chats with a new text from someone else that was sent in the last few minutes: what
     /// the user just got a notification for. The app plays its "ready" click for these.
@@ -79,7 +83,7 @@ public struct ImportResult: Equatable, Sendable, CustomStringConvertible {
     public static let justInWindow: TimeInterval = 600
     public init() {}
     public var description: String {
-        "received \(received), new \(inserted), duplicates \(duplicates), matched to sent \(reconciled), unreadable \(rejected)"
+        "received \(received), new \(inserted), duplicates \(duplicates), matched to sent \(reconciled), unreadable \(rejected), edited \(edited), removed \(removed)"
     }
 }
 

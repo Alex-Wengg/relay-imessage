@@ -35,13 +35,15 @@ struct ImportMessagesIntent: AppIntent {
         try? store.setState("debug.lastPayload", items.prefix(3).joined(separator: "\n\n"))
         try? store.setState("debug.lastRejected", parsed.rejected.prefix(3).joined(separator: "\n\n"))
         let keep = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
-        let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source)
+        let complete = try ShortcutBridge.removalRange(store: store, read: parsed.messages.count + parsed.rejected.count,
+                                                       rejected: parsed.rejected.count, dates: parsed.messages.map(\.date))
+        let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source, removeMissingIn: complete)
         let keys = items.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .map { $0.keys.sorted().joined(separator: ",") } ?? "(not JSON)"
         let mine = keep.filter(\.isFromMe).count
         let groups = parsed.messages.filter { $0.isGroup == true }.count
         let withMembers = parsed.messages.filter { !$0.participants.isEmpty }.count
-        relayLog.notice("import: \(items.count, privacy: .public) items, \(keep.count, privacy: .public) kept, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
+        relayLog.notice("import: \(items.count, privacy: .public) items, \(keep.count, privacy: .public) kept, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable, \(result.edited, privacy: .public) edited, \(result.removed, privacy: .public) removed; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
         try ShortcutBridge.finishImport(store: store, read: parsed.messages.count + parsed.rejected.count, oldest: parsed.messages.map(\.date).min())
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }

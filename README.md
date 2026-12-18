@@ -46,7 +46,7 @@ Nothing in the shortcut talks to the network.
 **Sync.** Relay decides each sync window. Every message's Messages GUID is its primary key, so a repeat is dropped and counted as a duplicate.
 
 - **First import:** the 15 newest chats, 10 messages each, from the last 30 days. Shortcuts is slow, and a big import heats the phone.
-- **Later syncs:** everything since the newest stored message, re-reading 5 minutes back so texts with late timestamps aren't missed.
+- **Later syncs:** everything since the newest stored message, re-reading the last 30 minutes. A text read again with other words at the same moment was edited, and is changed in place; one that doesn't come back, or comes back empty, was unsent or deleted, and is taken out. A sent text's time moves by about 50 ms once Apple's server has it, so the same words from you within 2 seconds count as one text. Removal is skipped when a read might be partial: it hit its limit, had an unreadable item, or overlapped another run.
 - **Older chats:** if you picked a longer range, they fill in a batch per run.
 - **Your own sends:** a text Relay sends is stored right away, so the next request already sees it. If the shortcut didn't report the text's GUID, the next sync swaps the real one in instead of storing it twice.
 
@@ -94,6 +94,7 @@ Under each result the app shows the time from request to sent text, and how many
 - Shortcuts keeps both copies when the shortcut is added twice. Relay runs it by its exact name and warns when there's more than one.
 - iOS 27.3 gives the Shortcut no conversation ID, so chats are told apart by display name. When a contact is saved or renamed, a one-on-one chat is matched back to the old one by the person's number or email, so it stays one chat (only for the most recent chats, where the Shortcut reads members). A renamed group chat starts a new chat.
 - Shortcuts' message type has no "sent by me" flag. Relay recognizes your texts by your number (entered in setup) and their sender field.
+- Edits, unsends and deletes are picked up only within that 30-minute re-read, which covers iMessage's 15-minute edit and 2-minute unsend limits. A text deleted later in Messages stays in Relay.
 - Text only, in English. No images, attachments, reactions or voice notes; that matches the brief's scope.
 - Known reply problems:
   - A bare "reply" decides what to say: it can accept an invitation, or propose a time you never gave.
