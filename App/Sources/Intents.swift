@@ -48,6 +48,7 @@ struct ImportMessagesIntent: AppIntent {
         relayLog.notice("import: \(items.count, privacy: .public) items, \(keep.count, privacy: .public) kept, \(result.inserted, privacy: .public) new, \(result.duplicates, privacy: .public) duplicates, \(parsed.rejected.count, privacy: .public) unreadable, \(result.edited, privacy: .public) edited, \(result.removed, privacy: .public) removed; first item keys [\(keys, privacy: .public)]; from me \(mine, privacy: .public), in groups \(groups, privacy: .public), with members \(withMembers, privacy: .public)")
         try ShortcutBridge.finishImport(store: store, read: parsed.messages.count + parsed.rejected.count, oldest: parsed.messages.map(\.date).min())
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
+        await AutomationTest.noteRun(store: store)
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         if !result.justIn.isEmpty {
             let newest = parsed.messages.filter { !$0.isFromMe }.map(\.date).max() ?? Date()

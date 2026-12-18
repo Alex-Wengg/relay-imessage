@@ -89,6 +89,72 @@ enum ReadySignal {
     }
 }
 
+/// The setup test of the automation, told through notifications so the user, away from
+/// Relay, knows what's going on. It starts when the user leaves Relay, not when they tap
+/// Test, so there's no rush. A few seconds later a notification fires the automation, the
+/// same way a real text is handed over. The run it starts posts "passed", and if none
+/// comes, a later notification says so.
+enum AutomationTest {
+    static let fireKey = "setup.testFireAt"
+    static let ranKey = "setup.testRanAt"
+    /// From leaving Relay to the notification that fires the automation.
+    static let delay: TimeInterval = 3
+    /// From that notification to telling the user no run came.
+    static let giveUp: TimeInterval = 20
+    static let startID = "relay-test-background", passedID = "relay-test-passed", noRunID = "relay-test-no-run"
+
+    /// The user left Relay: the test notification and the no-run one, both scheduled.
+    static func start(store: MessageStore) async -> Date {
+        let fireAt = Date().addingTimeInterval(delay)
+        let iso = ISO8601DateFormatter()
+        try? store.setState(fireKey, iso.string(from: fireAt))
+        try? store.setState(ranKey, nil)
+        let center = UNUserNotificationCenter.current()
+        try? await center.add(request(startID, "Testing the automation. Stay out of Relay until the next notification.", after: delay))
+        try? await center.add(request(noRunID, "Test failed: the automation didn't run. Open Relay to see what to check.", after: delay + giveUp))
+        relayLog.notice("automation test: started")
+        return fireAt
+    }
+
+    /// The end of each import. A run after the test notification, with Relay off screen, is
+    /// the automation working: say so right away. Coming back to Relay runs the shortcut
+    /// too (its "opened" automation), and that run doesn't count.
+    static func noteRun(store: MessageStore) async {
+        let iso = ISO8601DateFormatter()
+        guard let fireAt = (try? store.state(fireKey)).flatMap({ $0 }).flatMap(iso.date(from:)),
+              Date() > fireAt.addingTimeInterval(-1),
+              !(await GetSyncWindowIntent.relayOnScreen()) else { return }
+        try? store.setState(fireKey, nil)
+        try? store.setState(ranKey, iso.string(from: Date()))
+        try? store.setState("setup.automationVerifiedAt", iso.string(from: Date()))
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [noRunID])
+        try? await center.add(request(passedID, "Test passed: the automation ran, so Relay can send texts. Come back to Relay.", after: nil))
+        relayLog.notice("automation test: the shortcut ran")
+    }
+
+    /// When the test notification's run finished, if it did.
+    static func ranAt(store: MessageStore) -> Date? {
+        (try? store.state(ranKey)).flatMap { $0 }.flatMap(ISO8601DateFormatter().date(from:))
+    }
+
+    /// The test is over (or cancelled): nothing more is posted for it.
+    static func clear(store: MessageStore) {
+        try? store.setState(fireKey, nil)
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [startID, noRunID])
+        center.removeDeliveredNotifications(withIdentifiers: [startID, noRunID, passedID])
+    }
+
+    private static func request(_ id: String, _ body: String, after: TimeInterval?) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = "Relay"
+        content.body = body
+        return UNNotificationRequest(identifier: id, content: content,
+                                     trigger: after.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) })
+    }
+}
+
 /// The OpenRouter key, in the Keychain, readable only on this device after first unlock.
 enum Keychain {
     static let service = "dev.alexwengg.relay.openrouter"

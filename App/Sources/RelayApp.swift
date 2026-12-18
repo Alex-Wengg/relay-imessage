@@ -79,12 +79,15 @@ final class AppModel: ObservableObject {
     /// automation, and the test must not mistake that run for the notification's.
     private var activeSince = Date()
 
-    /// The automation test: a notification scheduled a few seconds out while Relay is off
-    /// screen (another app, the Home Screen or locked), checked when the user comes back. iOS doesn't run "notification from Relay"
-    /// automations while Relay is on screen, so the test has to happen with Relay away.
+    /// The automation test (see AutomationTest): armed by Test, started when the user
+    /// leaves Relay (another app, the Home Screen or locked), checked when they come back.
+    /// iOS doesn't run "notification from Relay" automations while Relay is on screen, so
+    /// the test has to happen with Relay away.
     enum BackgroundTest: Equatable {
-        case idle, waiting(Date), passed, failed, tooEarly, notificationsOff
-        var isWaiting: Bool { if case .waiting = self { true } else { false } }
+        case idle, armed, waiting(Date), passed, failed, tooEarly, notificationsOff
+        var isRunning: Bool { if case .waiting = self { true } else { false } }
+        /// The Test button: tapped while armed, it cancels.
+        var testLabel: String { switch self { case .armed: "Cancel test"; case .waiting: "Testing…"; default: "Test" } }
     }
     @Published var backgroundTest = BackgroundTest.idle
     /// Relay went to the background while the test waited. A system alert (the
@@ -103,6 +106,7 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 if case .waiting = self?.backgroundTest { self?.leftDuringTest = true }
+                if case .armed = self?.backgroundTest { self?.startTestAway() }
                 self?.wasAway = true
             }
         }
@@ -236,17 +240,20 @@ final class AppModel: ObservableObject {
     }
 
     func openShortcutsApp() {
+        disarmTest()
         if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
     }
 
     /// Opens the Relay Messages shortcut itself, where its automations' switches are.
     func openRelayShortcut() {
+        disarmTest()
         var c = URLComponents(string: "shortcuts://open-shortcut")!
         c.queryItems = [URLQueryItem(name: "name", value: "Relay Messages")]
         if let url = c.url { UIApplication.shared.open(url) }
     }
 
     func openNotificationSettings() {
+        disarmTest()
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
     }
 
@@ -261,43 +268,52 @@ final class AppModel: ObservableObject {
         return status == .authorized
     }
 
-    /// Posts a notification and waits for the shortcut's automation to run because of it.
-    /// That's the same path a real send takes, so a pass means sending will work.
-    /// Schedules the test notification 5 s out, for the user to leave Relay meanwhile.
+    /// Arms the test: it starts when the user leaves Relay, however long that takes. Tapped
+    /// again before they leave, it's cancelled.
     func startBackgroundTest() {
+        if backgroundTest == .armed { backgroundTest = .idle; return }
         Task {
             guard await ensureNotifications() else { backgroundTest = .notificationsOff; return }
-            let content = UNMutableNotificationContent()
-            content.title = "Relay"
-            content.body = "Checking that the automation runs…"
-            let fireAt = Date().addingTimeInterval(5)
-            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
-                identifier: "relay-test-background", content: content,
-                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
             leftDuringTest = false
-            backgroundTest = .waiting(fireAt)
-            relayLog.notice("automation test (background): notification scheduled")
+            backgroundTest = .armed
         }
     }
 
-    /// On coming back: did the shortcut run while Relay was away, after the notification
-    /// fired? Coming back starts the "Relay is opened" automation too, so only runs that
-    /// finished more than a second before Relay came back count.
+    /// The user left with the test armed: its notifications go out from here. iOS gives a
+    /// moment in the background to schedule them.
+    private func startTestAway() {
+        let task = UIApplication.shared.beginBackgroundTask(withName: "automation test")
+        backgroundTest = .waiting(Date().addingTimeInterval(AutomationTest.delay))
+        leftDuringTest = true
+        Task {
+            backgroundTest = .waiting(await AutomationTest.start(store: store))
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    /// Leaving for Shortcuts or Settings from Relay's own buttons isn't the test.
+    private func disarmTest() {
+        if backgroundTest == .armed { backgroundTest = .idle }
+    }
+
+    /// On coming back: did the test notification's run happen while Relay was away? If not,
+    /// the user came back too soon, unless the time for it is up.
     func checkBackgroundTest() {
         guard case .waiting(let fireAt) = backgroundTest, leftDuringTest else { return }
-        let center = UNUserNotificationCenter.current()
-        if Date() < fireAt.addingTimeInterval(2) {
-            center.removePendingNotificationRequests(withIdentifiers: ["relay-test-background"])
-            backgroundTest = .tooEarly
-            return
-        }
-        center.removeDeliveredNotifications(withIdentifiers: ["relay-test-background"])
         let back = Date()
         let runs = (try? store.syncLog(limit: 20)) ?? []
-        if runs.contains(where: { $0.source == "shortcut" && $0.at > fireAt.addingTimeInterval(-1) && $0.at < back.addingTimeInterval(-1) }) {
+        // The run marks itself (AutomationTest.noteRun). The sync log is the fallback: a run
+        // after the notification that finished more than a second before Relay came back,
+        // since coming back runs the shortcut too.
+        let ran = AutomationTest.ranAt(store: store).map { $0 > fireAt.addingTimeInterval(-1) } ?? false
+            || runs.contains(where: { $0.source == "shortcut" && $0.at > fireAt.addingTimeInterval(-1) && $0.at < back.addingTimeInterval(-1) })
+        AutomationTest.clear(store: store)
+        if ran {
             try? store.setState("setup.automationVerifiedAt", ISO8601DateFormatter().string(from: Date()))
             backgroundTest = .passed
             relayLog.notice("automation test (background): passed")
+        } else if back < fireAt.addingTimeInterval(AutomationTest.giveUp) {
+            backgroundTest = .tooEarly
         } else {
             backgroundTest = .failed
             relayLog.error("automation test (background): the shortcut didn't run")
@@ -354,11 +370,12 @@ struct SetupView: View {
 
     var automationDetail: String {
         switch model.backgroundTest {
-        case .waiting: "Now go to the Home Screen or another app (not Messages), or lock your phone. Come back after about 10 seconds."
-        case .failed: "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."
-        case .tooEarly: "You came back too soon. Tap Test, leave Relay, and wait about 10 seconds."
+        case .armed: "Now go to the Home Screen or another app (not Messages), or lock your phone. The test starts when you leave."
+        case .waiting: "Testing. Come back when Relay's notification says the test is done."
+        case .failed: "Didn't run. In Shortcuts, open Relay Messages: turn both automations on, with Confirm Before Run off."
+        case .tooEarly: "The automation hadn't run yet. Tap Test, leave Relay, and come back when Relay's notification says the test is done."
         case .notificationsOff: "Notifications are off for Relay, so it can't hand texts to the shortcut."
-        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then leave Relay (not for Messages) for about 10 seconds."
+        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then leave Relay (not for Messages). A notification says when it's done."
         }
     }
 
@@ -376,8 +393,8 @@ struct SetupView: View {
                 Check(title: "Automations", ok: model.automationVerifiedAt != nil && model.backgroundTest != .failed,
                       detail: automationDetail) {
                     HStack {
-                        Button(model.backgroundTest.isWaiting ? "Leave Relay now…" : "Test") { model.startBackgroundTest() }
-                            .disabled(model.backgroundTest.isWaiting)
+                        Button(model.backgroundTest.testLabel) { model.startBackgroundTest() }
+                            .disabled(model.backgroundTest.isRunning)
                         if model.backgroundTest == .failed { Button("Open Shortcuts") { model.openShortcutsApp() } }
                     }
                 }
