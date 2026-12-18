@@ -6,7 +6,8 @@
 What the Shortcut does, top to bottom:
   1. Send: asks Relay for a text waiting to be sent. If there is one, sends it with
      Messages' Send Message action, then tells Relay it was sent.
-  2. Sync: asks Relay which dates to fetch, runs Find Messages for that range, turns each
+  2. Sync: asks Relay which dates to fetch, runs Find Messages for that range (at setup,
+     once per chat: Find Conversation lists the chats, see ShortcutBridge.Window.byChat), turns each
      message into a dictionary of plain fields (members only the first time a chat comes
      up, and only for the N most recent chats Relay asks for) and saves them all to Relay
      as one text.
@@ -142,9 +143,10 @@ sync_block = uid()
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=sync_block, WFControlFlowMode=0,
     WFCondition=5, WFConditionalActionString="done",
     WFInput={"Type": "Variable", "Variable": attachment(AFTER)})
-comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
-        "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "10"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+comment("Sync: Relay says which dates to read. The first time, your chats from the last 30 days, a few texts "
+        "from each, of which Relay keeps 10 per chat; after that, only what's new. Each message becomes a few plain "
+        "fields, saved on this iPhone.")
+VERSION = "11"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
@@ -182,16 +184,69 @@ add("is.workflow.actions.date", UUID=start, WFDateActionMode="Specified Date",
     WFDateActionDate=text(out(wdict, "Dictionary", key("start"))))
 add("is.workflow.actions.date", UUID=end, WFDateActionMode="Specified Date",
     WFDateActionDate=text(out(wdict, "Dictionary", key("end"))))
-found = uid()
-add("com.apple.MobileSMS.MessageEntity", UUID=found,
-    AppIntentDescriptor={**MESSAGES, "AppIntentIdentifier": "MessageEntity", "ActionRequiresAppInstallation": True},
+
+
+def find_messages(uuid, *ranges, limit):
+    """Find Messages: the newest `limit` texts dated inside every one of `ranges` (start, end)."""
+    add("com.apple.MobileSMS.MessageEntity", UUID=uuid,
+        AppIntentDescriptor={**MESSAGES, "AppIntentIdentifier": "MessageEntity", "ActionRequiresAppInstallation": True},
+        WFContentItemFilter={"WFSerializationType": "WFContentPredicateTableTemplate", "Value": {
+            "WFActionParameterFilterPrefix": 1, "WFContentPredicateBoundedDate": False,
+            "WFActionParameterFilterTemplates": [{
+                "Property": "date", "Operator": 1003, "Removable": True,
+                "Values": {"Date": attachment(a), "AnotherDate": attachment(b)}} for a, b in ranges]}},
+        WFContentItemSortProperty="date", WFContentItemSortOrder="Latest First",
+        WFContentItemLimitEnabled=True, WFContentItemLimitNumber=limit)
+
+
+# Everything read this run, as one list of messages.
+READ = {"Type": "Variable", "VariableName": "RelayRead"}
+CURSOR = {"Type": "Variable", "VariableName": "RelayCursor"}
+limit = text(out(wdict, "Dictionary", key("limit")))
+by_chat = uid()
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=by_chat, WFControlFlowMode=0,
+    WFCondition=4, WFConditionalActionString="1",
+    WFInput={"Type": "Variable", "Variable": attachment(out(wdict, "Dictionary", key("byChat")))})
+# Setup: chat by chat. Find Messages can't ask for one chat's texts, so for each chat
+# active in the window (newest first) it reads a few texts ending at that chat's last one:
+# texts come in bursts, so those are mostly the chat's own. Each read also stops where the
+# one before it ended (RelayCursor), so no text is read twice.
+comment("Setup only: lists your chats from the window, then reads a few texts ending at each chat's last one.")
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelayCursor", WFInput=attachment(out(end, "Date")))
+zero, chats = uid(), uid()
+add("is.workflow.actions.number", UUID=zero, WFNumberActionNumber=0)
+add("com.apple.MobileSMS.ConversationEntity", UUID=chats,
+    AppIntentDescriptor={**MESSAGES, "AppIntentIdentifier": "ConversationEntity", "ActionRequiresAppInstallation": True},
     WFContentItemFilter={"WFSerializationType": "WFContentPredicateTableTemplate", "Value": {
         "WFActionParameterFilterPrefix": 1, "WFContentPredicateBoundedDate": False,
         "WFActionParameterFilterTemplates": [{
-            "Property": "date", "Operator": 1003, "Removable": True,
+            "Property": "dateLastActive", "Operator": 1003, "Removable": True,
             "Values": {"Date": attachment(out(start, "Date")), "AnotherDate": attachment(out(end, "Date"))}}]}},
-    WFContentItemSortProperty="date", WFContentItemSortOrder="Latest First",
-    WFContentItemLimitEnabled=True, WFContentItemLimitNumber=text(out(wdict, "Dictionary", key("limit"))))
+    WFContentItemSortProperty="dateLastActive", WFContentItemSortOrder="Latest First",
+    WFContentItemLimitEnabled=True, WFContentItemLimitNumber=text(out(wdict, "Dictionary", key("chats"))))
+each_chat, last_active, chat_read, n_read, some, oldest = uid(), uid(), uid(), uid(), uid(), uid()
+add("is.workflow.actions.repeat.each", UUID=each_chat, GroupingIdentifier=each_chat, WFControlFlowMode=0,
+    WFInput=attachment(out(chats, "Conversations")))
+# A minute past the chat's last text, in case its date and the chat's differ slightly.
+add("is.workflow.actions.adjustdate", UUID=last_active, WFAdjustOperation="Add",
+    WFDate=text(out(each_chat, "Repeat Item", prop("dateLastActive"))),
+    WFDuration={"Value": {"Magnitude": "1", "Unit": "min"}, "WFSerializationType": "WFQuantityFieldValue"})
+find_messages(chat_read, (out(start, "Date"), out(last_active, "Adjusted Date")), (out(start, "Date"), CURSOR), limit=limit)
+add("is.workflow.actions.appendvariable", UUID=uid(), WFVariableName="RelayRead", WFInput=attachment(out(chat_read, "Messages")))
+add("is.workflow.actions.count", UUID=n_read, Input=attachment(out(chat_read, "Messages")), WFCountType="Items")
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=some, WFControlFlowMode=0,
+    WFInput={"Type": "Variable", "Variable": attachment(out(zero, "Number"))}, WFCondition=0, WFNumberValue=text(out(n_read, "Count")))
+add("is.workflow.actions.getitemfromlist", UUID=oldest, WFInput=attachment(out(chat_read, "Messages")), WFItemSpecifier="Last Item")
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelayCursor",
+    WFInput=attachment(out(oldest, "Item from List", prop("date"))))
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=some, WFControlFlowMode=2)
+add("is.workflow.actions.repeat.each", UUID=uid(), GroupingIdentifier=each_chat, WFControlFlowMode=2)
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=by_chat, WFControlFlowMode=1)
+# Later syncs: one read of everything new.
+found = uid()
+find_messages(found, (out(start, "Date"), out(end, "Date")), limit=limit)
+add("is.workflow.actions.appendvariable", UUID=uid(), WFVariableName="RelayRead", WFInput=attachment(out(found, "Messages")))
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=by_chat, WFControlFlowMode=2)
 
 # Chats whose members were already looked up this run, as "|id|id|", and how many.
 SEEN = {"Type": "Variable", "VariableName": "RelaySeenChats"}
@@ -203,7 +258,7 @@ add("is.workflow.actions.number", UUID=count_start, WFNumberActionNumber=0)
 add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelayChatCount", WFInput=attachment(out(count_start, "Number")))
 loop, results = uid(), uid()
 add("is.workflow.actions.repeat.each", UUID=loop, GroupingIdentifier=loop, WFControlFlowMode=0,
-    WFInput=attachment(out(found, "Messages")))
+    WFInput=attachment(READ))
 
 
 def message(*aggs):

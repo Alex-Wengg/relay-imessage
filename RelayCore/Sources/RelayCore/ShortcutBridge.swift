@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 10
+    public static let shortcutVersion = 11
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int
@@ -73,8 +73,8 @@ public enum ShortcutBridge {
 
     // MARK: Sync windows
 
-    /// A date range for Find Messages. The first one reads a small slice: the newest
-    /// messages, from which only the `chats` most recent chats are kept, `perChat` each.
+    /// A date range for Find Messages. The first one reads chat by chat (see `byChat`), and
+    /// keeps `perChat` texts of each of the `chats` most recent chats.
     /// Later ones read only what's new since the newest stored message. The Shortcut looks
     /// up members (Contacts) for at most `chats` chats a run.
     public struct Window: Codable, Equatable {
@@ -92,17 +92,25 @@ public enum ShortcutBridge {
         /// A recheck reads further back than what's new: texts before this are only compared
         /// with what Relay has, never added.
         public var newFrom: Date?
+        /// Setup reads chat by chat: Find Conversation lists the chats active in the window,
+        /// newest first (at most `chats`), and for each one Find Messages reads `limit`
+        /// texts ending at its last one. Shortcuts can't read one chat's texts (Find
+        /// Messages has no chat filter), but texts come in bursts, so the texts just before a
+        /// chat's last one are mostly its own. Each read also stops where the one before it
+        /// ended, so no text is read twice and the busiest chats get deeper reads.
+        public var byChat: Bool?
     }
 
-    /// Setup reads this many of the newest messages and keeps this many per chat: Ben's
-    /// "10 messages per channel". Importing through Shortcuts is slow and heats the phone.
-    public static let firstLimit = 150
+    /// Setup reads this many texts per chat (see Window.byChat) and keeps this many per
+    /// chat: Ben's "10 messages per channel". Importing through Shortcuts is slow and heats
+    /// the phone, so each read is small.
+    public static let firstLimit = 15
     public static let firstPerChat = 10
     public static let firstSyncDays: Double = 30
-    /// Most people text a few people: setup keeps the most recent chats only. Others
-    /// join when a new message arrives in them. It also keeps the Shortcut's Contacts
-    /// lookups small; Shortcuts refuses to hand an app hundreds of contacts.
-    public static let firstChats = 15
+    /// The chats setup lists and reads, at most: every chat active in the range for most
+    /// people. Past that, older chats come in batches (see olderBefore). It also keeps the
+    /// Shortcut's Contacts lookups small; Shortcuts refuses to hand an app hundreds of contacts.
+    public static let firstChats = 30
     /// Chats whose members a later sync looks up, at most.
     public static let newChats = 30
     /// Later syncs read everything new, up to this many at once.
@@ -187,31 +195,15 @@ public enum ShortcutBridge {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s)
     }
 
-    /// Setup catches up the whole range at once: older batches back to back, run after
-    /// run, instead of every other sync, so no new text later waits behind one. Set when
-    /// setup starts; honored for a few minutes at most, so a setup left halfway can't hold
-    /// back new texts.
-    static let catchUpKey = "sync.catchUp"
-    static let catchUpFor: TimeInterval = 300
-
-    public static func setCatchUp(_ on: Bool, store: MessageStore, now: Date = Date()) throws {
-        try store.setState(catchUpKey, on ? iso(now) : nil)
-    }
-
-    static func catchingUp(store: MessageStore, now: Date) -> Bool {
-        guard let s = (try? store.state(catchUpKey)) ?? nil, let at = parseISO(s) else { return false }
-        return now.timeIntervalSince(at) < catchUpFor
-    }
-
     /// The next window: the first import; then new texts, alternating with a batch of
-    /// older ones while the chosen range isn't covered yet (back to back during setup).
+    /// older ones while the chosen range isn't covered yet.
     /// `onScreen`: Relay is open (the user may be looking for a change they made in Messages).
     public static func nextWindow(store: MessageStore, now: Date = Date(), onScreen: Bool = false) throws -> Window {
         let window: Window
         let lastKind = (try? store.state(lastKindKey)) ?? nil
         let open = try load(Window.self, "sync.window", store) != nil
         if let cursor = try store.syncCursor() {
-            if lastKind != "older" || catchingUp(store: store, now: now), let before = olderBefore(store: store, now: now) {
+            if lastKind != "older", let before = olderBefore(store: store, now: now) {
                 // The newest messages older than where the last batch stopped. A second of
                 // overlap so messages sharing that timestamp aren't missed; repeats are dropped.
                 window = Window(kind: "older", start: range(store: store).start(now: now), end: before.addingTimeInterval(1),
@@ -235,7 +227,7 @@ public enum ShortcutBridge {
             let r = range(store: store)
             let days = r == .week ? 7 : firstSyncDays
             window = Window(kind: "first", start: now.addingTimeInterval(-days * 86_400), end: now.addingTimeInterval(3600),
-                            limit: firstLimit, perChat: firstPerChat, chats: firstChats)
+                            limit: firstLimit, perChat: firstPerChat, chats: firstChats, byChat: true)
         }
         try save(window, "sync.window", store)
         return window
@@ -246,7 +238,7 @@ public enum ShortcutBridge {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return encode(["kind": w.kind, "start": iso.string(from: w.start), "end": iso.string(from: w.end), "limit": String(w.limit),
-                       "chats": String(w.chats ?? newChats)])
+                       "chats": String(w.chats ?? newChats), "byChat": w.byChat == true ? "1" : "0"])
     }
 
     /// The messages to store from what the Shortcut read: on the first sync, the newest
@@ -255,6 +247,9 @@ public enum ShortcutBridge {
     /// chat Relay rejects (no name) still uses up one of those, so the chats that came
     /// with members are the ones kept: every kept chat then has numbers to send to.
     public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
+        // Back-to-back reads share the text where one ends and the next begins: keep it once.
+        var seen = Set<String>()
+        let messages = messages.filter { seen.insert($0.guid).inserted }
         guard let w = try load(Window.self, "sync.window", store), let perChat = w.perChat else { return messages }
         if w.kind == "older" {
             // Older batches fill each chat up to `perChat`: a chat that already has its ten
@@ -304,9 +299,18 @@ public enum ShortcutBridge {
     /// The window has been used. `read` is how many messages the Shortcut read and
     /// `oldest` the oldest of them: a full first or older batch means there may be more
     /// before it, so the next older batch starts there; a short one means the range is covered.
-    public static func finishImport(store: MessageStore, read: Int = 0, oldest: Date? = nil) throws {
+    /// `newestPerChat`: each kept chat's newest text, for a chat-by-chat read.
+    public static func finishImport(store: MessageStore, read: Int = 0, oldest: Date? = nil, newestPerChat: [Date] = []) throws {
         if let w = try load(Window.self, "sync.window", store) {
             switch w.kind {
+            case "first" where w.byChat == true:
+                // Every chat active in the range was listed and read, unless the list was
+                // full: then older chats may be left, from where the last one listed stops.
+                if let cap = w.chats, newestPerChat.count >= cap, let edge = newestPerChat.min() {
+                    try store.setState(coveredKey, iso(edge))
+                } else {
+                    try store.setState(coveredKey, iso(w.start))
+                }
             case "first", "older":
                 if read >= w.limit, let oldest {
                     // Always move back at least a second, so a batch can't repeat forever.

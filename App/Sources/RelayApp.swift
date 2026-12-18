@@ -62,13 +62,6 @@ final class AppModel: ObservableObject {
     /// When Setup's Start was tapped, and when the shortcut last ran and was last handed a
     /// date range to read: the first run's progress, step by step.
     @Published var firstRunStartedAt: Date?
-    /// Setup is running the shortcut again, batch after batch, until every chat in the
-    /// range is in (see ShortcutBridge.setCatchUp).
-    @Published var catchingUp = false
-    private var catchUpRunsLeft = 0
-    /// At most this many extra runs in setup; a long range (a year, everything) that needs
-    /// more finishes in later syncs.
-    static let catchUpRuns = 12
     @Published var lastRunAt: Date?
     @Published var lastWindowAt: Date?
     @Published var lastImportAt: Date?
@@ -221,8 +214,6 @@ final class AppModel: ObservableObject {
         let h = handle.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         try? store.setState("owner.handle", h)
         firstRunStartedAt = Date()
-        catchUpRunsLeft = Self.catchUpRuns
-        try? ShortcutBridge.setCatchUp(true, store: store)
         setupTest = h.flatMap { try? ShortcutBridge.queueSetupTest(store: store, to: $0) }
         relayLog.notice("first run: test text \(self.setupTest == nil ? "skipped" : "queued", privacy: .public)")
         runShortcut()
@@ -237,13 +228,11 @@ final class AppModel: ObservableObject {
         // Before Start: the same list, greyed out, so what's coming is clear.
         guard let start = firstRunStartedAt?.addingTimeInterval(-2) else {
             return [("Starting Shortcuts (ask 1 of 4)", .waiting), ("Sending you a test text (ask 2 of 4)", .waiting),
-                    ("Reading your messages (ask 3 of 4)", .waiting), ("Saving them to Relay (ask 4 of 4)", .waiting),
-                    ("Catching up older chats", .waiting)]
+                    ("Reading your messages (ask 3 of 4)", .waiting), ("Saving them to Relay (ask 4 of 4)", .waiting)]
         }
         let ran = (lastRunAt ?? .distantPast) >= start
         let reading = (lastWindowAt ?? .distantPast) >= start
         let saved = (lastImportAt ?? .distantPast) >= start
-        let covered = ShortcutBridge.olderBefore(store: store) == nil
         var stages: [(String, Stage)] = [(ran ? "Shortcuts started" : "Starting Shortcuts (ask 1 of 4)", ran ? .done : .active)]
         switch setupTest?.status {
         case .sent?: stages.append(("Test text sent to you", .done))
@@ -254,55 +243,7 @@ final class AppModel: ObservableObject {
         stages.append((saved ? "Messages read" : "Reading your messages (ask 3 of 4)", saved ? .done : reading ? .active : .waiting))
         stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Saving them to Relay (ask 4 of 4)",
                        saved ? .done : .waiting))
-        // The first read takes the newest chats; the rest of the range comes in batches.
-        if saved && covered {
-            stages.append((importRange == .all ? "Every chat is in" : "Every chat from the \(importRange.label.lowercased())", .done))
-        } else if saved && !catchingUp && syncCallback == .success {
-            stages.append(("Older chats keep coming in as Relay syncs", .done))
-        } else {
-            stages.append(("Catching up older chats", catchingUp ? .active : .waiting))
-        }
         return stages
-    }
-
-    /// Step 2 is done: the first import is saved and every chat in the range is in (or setup
-    /// ran out of catch-up runs, and later syncs finish it).
-    var setupImportDone: Bool {
-        syncCallback == .success || (firstRunSaved && !catchingUp && ShortcutBridge.olderBefore(store: store) == nil)
-    }
-
-    /// Back from a setup run: if older chats are still missing, run the shortcut again.
-    private func continueCatchUp() -> Bool {
-        guard !onboarded, firstRunStartedAt != nil, catchUpRunsLeft > 0,
-              ShortcutBridge.olderBefore(store: store) != nil else {
-            stopCatchUp()
-            return false
-        }
-        catchUpRunsLeft -= 1
-        catchingUp = true
-        try? ShortcutBridge.setCatchUp(true, store: store)
-        relayLog.notice("setup catch-up: running again, \(self.catchUpRunsLeft, privacy: .public) left")
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            runShortcut()
-        }
-        return true
-    }
-
-    /// Picks the catch-up up again after a stop (Shortcuts came back with an error, or the
-    /// user came back before it did).
-    func resumeCatchUp() {
-        catchUpRunsLeft = Self.catchUpRuns
-        catchingUp = true
-        try? ShortcutBridge.setCatchUp(true, store: store)
-        runShortcut()
-    }
-
-    /// Later syncs finish what's left, alternating with new texts as usual.
-    func stopCatchUp() {
-        catchingUp = false
-        catchUpRunsLeft = 0
-        try? ShortcutBridge.setCatchUp(false, store: store)
     }
 
     /// The first run saved messages, whether or not Shortcuts has come back yet.
@@ -412,8 +353,6 @@ final class AppModel: ObservableObject {
         syncCallback = .none
         setupTest = nil
         firstRunStartedAt = nil
-        catchingUp = false
-        catchUpRunsLeft = 0
         backgroundTest = .idle
         leftDuringTest = false
         lastCallback = ""
@@ -442,13 +381,9 @@ final class AppModel: ObservableObject {
         // Kept for Diagnostics: Shortcuts' own error text, never message content.
         try? store.setState("bridge.lastCallback", "\(ISO8601DateFormatter().string(from: Date())) \(url.host ?? "") \(message ?? "")")
         switch url.host {
-        case "synced": if !continueCatchUp() { syncCallback = .success }
-        case "sync-failed":
-            stopCatchUp()
-            syncCallback = .failed(message ?? "The shortcut stopped with an error.")
-        case "sync-cancelled":
-            stopCatchUp()
-            syncCallback = .cancelled
+        case "synced": syncCallback = .success
+        case "sync-failed": syncCallback = .failed(message ?? "The shortcut stopped with an error.")
+        case "sync-cancelled": syncCallback = .cancelled
         case "ran-failed":
             // A send run directly from Relay failed (e.g. no shortcut by that name): fail the
             // text now instead of waiting out the timeout.

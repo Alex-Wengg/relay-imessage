@@ -7,6 +7,8 @@ final class MockSyncTests: XCTestCase {
     var file: MockPayloads.File!
     var store: MessageStore!
     let now = Date(timeIntervalSince1970: 1_800_000_000)
+    /// The mock payloads were made with the Shortcut looking up members for 15 chats.
+    let cap = 15
 
     override func setUpWithError() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -18,7 +20,8 @@ final class MockSyncTests: XCTestCase {
     /// What ImportMessagesIntent does with one run's text.
     @discardableResult
     func sync(_ messages: [[String: Any]], at time: Date) throws -> (ImportResult, ImportPayload.Parsed) {
-        _ = try ShortcutBridge.nextWindow(store: store, now: time)
+        var w = try ShortcutBridge.nextWindow(store: store, now: time)
+        if w.kind == "first" { w.chats = cap; try ShortcutBridge.save(w, "sync.window", store) }
         let parsed = ImportPayload.parse([MockPayloads.render(messages, now: time)], ownerNames: [file.ownerName, file.ownerNumber])
         let kept = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
         let result = try store.importMessages(kept, rejected: parsed.rejected.count, source: "shortcut")
@@ -39,7 +42,7 @@ final class MockSyncTests: XCTestCase {
         let mock = file.firstImport.filter { thirteen.contains($0["chatName"] as? String ?? "") }
         let withMembers = Set(mock.filter { ($0["members"] as? [Any])?.isEmpty == false }.compactMap { $0["chatName"] as? String })
         // The 15: the mock chats, the nameless group and your own number.
-        precondition(withMembers.count == ShortcutBridge.firstChats - 2)
+        precondition(withMembers.count == cap - 2)
         var extra = [
             m("", "Ana", "who's driving saturday", 5000),
             m("", "", "i can", 4990, [["name": "Ana", "phones": "+15550100081", "emails": ""],
@@ -62,7 +65,7 @@ final class MockSyncTests: XCTestCase {
         // The Shortcut looked up members for the 15 newest chats, the nameless group among
         // them: the other 14 are kept, each the newest 10 at most, each with a number.
         let chats = try store.conversations()
-        XCTAssertEqual(chats.count, ShortcutBridge.firstChats - 1)
+        XCTAssertEqual(chats.count, cap - 1)
         for c in chats {
             XCTAssertFalse(c.participants.compactMap(\.handle).isEmpty, "\(c.name) has no number")
         }
