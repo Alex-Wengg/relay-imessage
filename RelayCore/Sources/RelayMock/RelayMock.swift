@@ -1,8 +1,5 @@
 import Foundation
 import RelayCore
-#if canImport(AppKit)
-import AppKit
-#endif
 
 // The mock chats for relay-lab: a phone's chats set up as after setup, a stand-in for the
 // Relay Messages Shortcut, and a model client that keeps the prompts it was sent.
@@ -47,7 +44,7 @@ public final class PromptRecorder: ModelClient {
 // MARK: The mock chats
 
 public enum MockChats {
-    /// The lab's "Important" order: the two voice chats first, then the rest.
+    /// The lab's "Important" order.
     public static let important = [
         "Mom", "Dana Whitfield", "Jordan Reyes", "Jonathan Smith", "Tia Brooks", "Sam Lee", "Sam Ortiz",
         "Work crew", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "Rachel Torres", "Daniel Price", "+1 (905) 555-0163", "Dan Kim", "José 🌮",
@@ -62,33 +59,11 @@ public enum MockChats {
     public static let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../Fixtures/mock_payloads.json").standardized.path
 
-    /// The mock chats, set up as a phone would be after setup: the chats, two of them picked
-    /// for step 4's voices (as the app would pick), and a guide written for each unless
-    /// `guides` is false.
+    /// The mock chats in a fresh store, as a phone would have them after setup.
     @MainActor
-    public static func setUp(model: ModelClient, guides: Bool = true) async throws -> (store: MessageStore, picks: (casual: Conversation?, professional: Conversation?)) {
+    public static func setUp() throws -> MessageStore {
         let store = try MessageStore.inMemory()
         try SampleChats.install(json: Data(contentsOf: URL(fileURLWithPath: path)), store: store, mine: owner)
-        let picks = try SampleChats.useVoices(store: store, knows: knows)
-        try await withThrowingTaskGroup(of: (Register, String, String).self) { group in
-            for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] where guides {
-                guard let conv else { continue }
-                let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
-                let names = [conv.name] + conv.participants.compactMap(\.name)
-                group.addTask { (r, conv.id, try await Register.writeGuide(register: r, examples: mine, names: names, model: model)) }
-            }
-            for try await (r, id, guide) in group { try Register.setGuide(guide, for: r, from: id, store: store) }
-        }
-        return (store, picks)
-    }
-
-    /// Words the Mac's copy of Apple's spelling dictionary knows, standing in for the iPhone's.
-    public static func knows(_ w: String) -> Bool {
-        #if canImport(AppKit)
-        NSSpellChecker.shared.checkSpelling(of: w, startingAt: 0, language: "en_US", wrap: false,
-                                            inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
-        #else
-        true
-        #endif
+        return store
     }
 }

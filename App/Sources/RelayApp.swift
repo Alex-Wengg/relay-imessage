@@ -85,8 +85,7 @@ final class AppModel: ObservableObject {
     @Published var backgroundTest = BackgroundTest.idle
 
     init() {
-        // Made-up chats from an older build's Mock messages screen: take them out, and give
-        // back the voice picks they borrowed.
+        // Made-up chats from an older build's Mock messages screen: take them out.
         if (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) == true {
             try? SampleChats.remove(store: store)
         }
@@ -336,11 +335,6 @@ struct SetupView: View {
                 }
             } footer: {
                 Text(model.importStatus)
-            }
-            Section {
-                NavigationLink("Your voice") { VoiceSettingsView() }
-            } footer: {
-                Text("A chat where you text casually and one where you're professional. For each text, Relay works out from the chat which voice fits.")
             }
             Section {
                 Button("Run setup again") { model.onboarded = false }

@@ -159,31 +159,6 @@ final class ResolverTests: XCTestCase {
 
 // MARK: Style
 
-final class TextHabitsTests: XCTestCase {
-    func testFeatures() {
-        let p = TextHabits(["yea im down", "lol ok", "u coming?", "yea", "omw rn", "haha yea for sure",
-                            "nah not tonight", "yea 😂", "k see u there", "sounds good"])
-        XCTAssertEqual(p.sampleCount, 10)
-        XCTAssertEqual(p.lowercaseStartShare, 1.0)
-        XCTAssertEqual(p.noEndPunctuationShare, 0.9, accuracy: 0.001)
-        XCTAssertEqual(p.variants["yeah"], "yea")
-        XCTAssertEqual(p.variants["you"], "u")
-        XCTAssertEqual(p.variants["right now"], "rn")
-        XCTAssertEqual(p.variants["on my way"], "omw")
-        XCTAssertEqual(p.emojiShare, 0.1, accuracy: 0.001)
-        XCTAssertEqual(p.topEmojis, ["😂"])
-        XCTAssertEqual(p.laughs["lol"], 1)
-        XCTAssertEqual(p.laughs["haha"], 1)
-        XCTAssertEqual(p.medianWords, 2)
-    }
-
-    func testFormalStyle() {
-        let p = TextHabits(["Hi Dana, thanks for the update.", "Sounds good. I'll send it Monday.", "Yes, that works for me.",
-                            "Thank you!", "Could we move it to 3pm?"])
-        XCTAssertEqual(p.lowercaseStartShare, 0)
-        XCTAssertGreaterThanOrEqual(p.endPeriodShare, 0.4)
-    }
-}
 
 // MARK: Tools
 

@@ -3,13 +3,9 @@ import Foundation
 public struct AgentConfig: Sendable {
     public var maxModelCalls = 4
     public var historyCount = 15
-    /// A chat with fewer of the user's texts than this is quiet: there's too little to copy,
-    /// so the voice guides go in. Otherwise the model reads the voice from the chat itself.
-    public var quietBelow = 3
-    public init(maxModelCalls: Int = 4, historyCount: Int = 15, quietBelow: Int = 3) {
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
-        self.quietBelow = quietBelow
     }
 }
 
@@ -185,12 +181,8 @@ public final class Agent {
         let kind = Resolver.kind(request)
         result.kind = kind
 
-        // 2. One fresh prompt with everything the model needs.
-        // A chat with enough of the user's texts shows their voice there. A quiet one (or no
-        // clear chat) gets both voice guides in the system prompt, and the model decides which fits.
-        let mineInChat = resolved.map { c in ((try? store.messages(conversationID: c.id, limit: 200)) ?? []).filter { $0.isFromMe && !$0.text.isEmpty }.count } ?? 0
-        let voices = mineInChat >= config.quietBelow ? [] : Register.allCases.compactMap { r in Register.guide(r, store: store).map { Register.voiceSection(r, guide: $0) } }
-        var messages: [ChatMessage] = [.system(Self.systemPrompt + voices.joined()),
+        // 2. One fresh prompt with everything the model needs: the chat's own texts carry the voice.
+        var messages: [ChatMessage] = [.system(Self.systemPrompt),
                                        .user(prompt(request: request, resolution: resolution, kind: kind, latest: latest, picked: picked))]
 
         // 3. At most a few model calls; usually one.

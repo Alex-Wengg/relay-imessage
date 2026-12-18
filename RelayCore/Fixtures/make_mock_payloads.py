@@ -75,8 +75,7 @@ chats += [
         {"from": "Grandpa Joe", "text": "Did you get the birthday card I mailed?", "minutes_ago": 2000},
         {"from": me, "text": "yea got it thank you!! love you", "minutes_ago": 1990},
         {"from": "Grandpa Joe", "text": "Good. Call me this weekend, I want to hear about the new job.", "minutes_ago": 1980}]},
-    # A recruiter's first text, none of yours: the voice comes from step 4's pick, and
-    # it should be the professional one.
+    # A recruiter's first text, none of yours: Relay should write professionally.
     {"name": "Morgan Ellis", "members": [person("Morgan Ellis", "+15550100101")], "messages": [
         {"from": "Morgan Ellis", "text": "Hi Alex, I'm Morgan with Northline Talent. I'm hiring a Senior Platform Engineer for a Series B fintech, remote across Canada, $170-210K CAD + equity. Would you be open to a quick call this week?", "minutes_ago": 75}]},
     # A manager who texts casually: your texts to her are your work voice: capitalized, full
@@ -119,8 +118,7 @@ chats += [
         {"from": me, "text": "ill be back around 8", "minutes_ago": 335},
         {"from": "Lily", "text": "should i bring soup", "minutes_ago": 320},
         {"from": "Lily", "text": "nvm mom says she's fine now", "minutes_ago": 305}]},
-    # A nickname with nothing saved: "tell johnny…" should find him. Two of your texts, so
-    # step 4's voice picks pass him by.
+    # A nickname with nothing saved: "tell johnny…" should find him.
     {"name": "Jonathan Smith", "members": [person("Jonathan Smith", "+15550100121")], "messages": [
         {"from": "Jonathan Smith", "text": "you around this weekend?", "minutes_ago": 25000},
         {"from": me, "text": "yea prob", "minutes_ago": 24990},
@@ -128,7 +126,7 @@ chats += [
         {"from": me, "text": "will do", "minutes_ago": 24970},
         {"from": "Jonathan Smith", "text": "cool lmk if ur bringing anyone", "minutes_ago": 24960},
         {"from": me, "text": "will do, prob just me", "minutes_ago": 24950}]},
-    # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
+    # A friend you text in emoji runs.
     {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
         {"from": "Tia Brooks", "text": "did you see the video", "minutes_ago": 30000},
         {"from": me, "text": "yes 😂😂😂", "minutes_ago": 29990},

@@ -32,7 +32,7 @@ struct LabView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Relay Lab").font(.headline)
-                Text("\(lab.modelName)  ·  \(lab.picks)").font(.caption).foregroundStyle(.secondary)
+                Text(lab.modelName).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if let busy = lab.busy {

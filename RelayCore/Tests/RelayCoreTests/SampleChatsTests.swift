@@ -32,30 +32,4 @@ final class SampleChatsTests: XCTestCase {
         XCTAssertEqual(try store.stats().messages, 1)
     }
 
-    func testSampleChatsLendTheirVoicesUntilTheyGo() throws {
-        let store = try MessageStore.inMemory()
-        try store.importMessages(["lol ok", "omw", "see u soon"].enumerated().map {
-            IncomingMessage(guid: "s\($0)", conversationID: "sam", conversationName: "Sam", isFromMe: true, text: $1, date: Date())
-        } + [IncomingMessage(guid: "b", conversationID: "boss", conversationName: "Boss", senderName: "Boss", isFromMe: false,
-                             text: "Thanks.", date: Date())], source: "test")
-        try Register.setReferences(casual: "sam", professional: nil, store: store)
-        try Register.setGuide("sam's guide", for: .casual, from: "sam", store: store)
-
-        try SampleChats.install(json: Data(contentsOf: fixture), store: store, mine: "+16475550123")
-        let picks = try SampleChats.useVoices(store: store)
-        let casual = try XCTUnwrap(Register.reference(.casual, store: store)), pro = try XCTUnwrap(Register.reference(.professional, store: store))
-        XCTAssertTrue(casual.id.hasPrefix(SampleChats.prefix) && pro.id.hasPrefix(SampleChats.prefix))
-        XCTAssertEqual([casual.id, pro.id], [picks.casual?.id, picks.professional?.id])
-        XCTAssertNotEqual(casual.id, pro.id)
-        XCTAssertNil(Register.guide(.casual, store: store), "sam's guide isn't for the sample chat")
-        try Register.setGuide("sample guide", for: .casual, from: casual.id, store: store)
-        try SampleChats.useVoices(store: store)  // again: sam stays the one kept aside
-
-        // The user picks a real chat by hand while the samples are in: that pick stays.
-        try Register.setReferences(casual: casual.id, professional: "boss", store: store)
-        try SampleChats.remove(store: store)
-        XCTAssertEqual(Register.reference(.casual, store: store)?.id, "sam")
-        XCTAssertEqual(Register.guide(.casual, store: store), "sam's guide")
-        XCTAssertEqual(Register.reference(.professional, store: store)?.id, "boss")
-    }
 }

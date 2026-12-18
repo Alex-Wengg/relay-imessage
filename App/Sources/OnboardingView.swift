@@ -11,9 +11,8 @@ struct OnboardingView: View {
     @State private var leftToAdd = false
     @State private var importing = false
     @State private var myNumber = ""
-    @StateObject private var voice = VoicePicks()
 
-    enum Step: Int, CaseIterable { case welcome, add, allow, automate, voice, done }
+    enum Step: Int, CaseIterable { case welcome, add, allow, automate, done }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,11 +162,6 @@ struct OnboardingView: View {
             case .idle: EmptyView()
             }
 
-        case .voice:
-            Header(number: 4, title: "Teach Relay your voice",
-                   text: "Relay picked a chat where you text casually and one where you're professional. Change either if it guessed wrong, then have the AI write a guide to each voice.")
-            VoiceStepView(picks: voice)
-
         case .done:
             Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green).padding(.top, 40)
             Text("You're set").font(.largeTitle.bold())
@@ -208,9 +202,7 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
                 .disabled(model.backgroundTest.isWaiting)
             }
-            Button(model.backgroundTest == .passed || model.automationVerifiedAt != nil ? "Continue" : "Skip for now") { step = .voice }.padding(.top, 8)
-        case .voice:
-            Primary("Continue") { voice.save(model); step = .done }
+            Button(model.backgroundTest == .passed || model.automationVerifiedAt != nil ? "Continue" : "Skip for now") { step = .done }.padding(.top, 8)
         case .done:
             Primary("Start") { model.onboarded = true }
         }

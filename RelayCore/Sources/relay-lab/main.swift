@@ -81,28 +81,6 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
 let args = CommandLine.arguments
 func value(after flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
-// `--picks store.sqlite`: step 4's voice picks on a copy of a phone's store, and the
-// habit card for each, every chat's card and all your texts' card. Names and habits, no texts.
-if let path = value(after: "--picks") {
-    do {
-        let store = try MessageStore(path: path)
-        let (casual, pro) = Register.guess(store: store, knows: MockChats.knows)
-        for (label, c) in [("casual", casual), ("professional", pro)] {
-            guard let c else { print("\(label): none"); continue }
-            let mine = try store.messages(conversationID: c.id, limit: 10).filter(\.isFromMe).map(\.text)
-            print("\(label): \(c.name) · \(mine.count) of your texts · \(Register.card(mine).joined(separator: ", "))")
-        }
-        // Every chat's card, and all of your texts together, to compare with the picks.
-        for c in try store.conversations(limit: 1000) {
-            let mine = try store.messages(conversationID: c.id, limit: 10).filter(\.isFromMe).map(\.text)
-            if mine.count >= 3 { print("  \(c.name) · \(mine.count) · \(Register.card(mine).joined(separator: ", "))") }
-        }
-        let all = try store.myMessages(limit: 1000).map(\.text)
-        print("all \(all.count) of your texts · \(Register.card(all).joined(separator: ", "))")
-    } catch { print("error: \(error)") }
-    exit(0)
-}
-
 if let out = value(after: "--snapshot") {
     // AppKit's own run loop, so the main actor's work runs on the main thread.
     DispatchQueue.main.async {

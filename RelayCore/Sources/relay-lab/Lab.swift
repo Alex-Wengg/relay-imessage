@@ -31,7 +31,6 @@ final class Lab: ObservableObject {
     @Published var sort = Sort.newest
     @Published var selected: String?
     @Published var messages: [Message] = []
-    @Published var picks = ""
     @Published var busy: String?
     /// Which kind of request the Try pane takes.
     @Published var mode = Try.Kind.reply
@@ -62,16 +61,13 @@ final class Lab: ObservableObject {
 
     // MARK: Chats
 
-    /// Fresh mock chats, set up as a phone after setup: voice picks, a guide for each.
+    /// Fresh mock chats, as a phone has them after setup.
     func reset() async {
-        guard let client else { return }
-        busy = "Setting up the mock chats and writing their voice guides…"
-        defer { busy = nil }
+        guard client != nil else { return }
         do {
-            let (store, picks) = try await MockChats.setUp(model: client, guides: ProcessInfo.processInfo.environment["RELAY_GUIDES"] != "off")
+            let store = try MockChats.setUp()
             self.store = store
             shortcut = MockShortcut(store: store)
-            self.picks = "Voices: casual \(picks.casual?.name ?? "none") · professional \(picks.professional?.name ?? "none")"
             tries = []
             reload()
             select(chats.first?.id)
@@ -236,18 +232,8 @@ final class Lab: ObservableObject {
 
     private static func heading(_ title: String, _ note: String) -> String { "── \(title) · \(note) ──\n" }
 
-    /// The rules, then each voice guide under its own heading.
+    /// The rules: the same on every request.
     private static func systemParts(_ body: String) -> [String] {
-        let marks = [("\n\nThe user's casual voice", "CASUAL VOICE GUIDE", "written once in setup from your casual pick"),
-                     ("\n\nThe user's professional voice", "PROFESSIONAL VOICE GUIDE", "written once in setup from your professional pick")]
-        var rest = body
-        var guides: [String] = []
-        for (mark, title, note) in marks.reversed() {
-            if let r = rest.range(of: mark) {
-                guides.insert(heading(title, note) + rest[r.lowerBound...].trimmingCharacters(in: .newlines), at: 0)
-                rest = String(rest[..<r.lowerBound])
-            }
-        }
-        return [heading("RULES", "the same on every request") + rest] + guides
+        [heading("RULES", "the same on every request") + body]
     }
 }
