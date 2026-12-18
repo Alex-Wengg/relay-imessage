@@ -1,10 +1,11 @@
 import RelayCore
 import SwiftUI
 
-/// Relay's two modes. Reactive: the chats waiting on you (their text is the newest); skip
-/// one to answer it later. Proactive: every chat. In both, tap a chat to see its latest
-/// messages and pick it, then say what to send; or pick none and Relay finds the chat from
-/// your words. While sample chats are in, only they are listed.
+/// Relay's two modes. Reactive: a queue of the chats waiting on you (their text is the
+/// newest); the bar answers the next one, or skip it to answer later. Proactive: every
+/// chat. In both, tap a chat to see its latest messages and pick it; in Proactive with none
+/// picked, Relay finds the chat from your words. While sample chats are in, only they are
+/// listed.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
     enum Mode: String, CaseIterable { case reactive = "Reactive", proactive = "Proactive" }
@@ -116,6 +117,11 @@ struct AssistantView: View {
     // MARK: Proactive
 
     var selectedChat: Conversation? { chats.first { $0.id == selected } }
+    /// Reactive: the next chat in the queue (top of the list, not answered yet).
+    var next: Conversation? { toAnswer.first { answers[$0.id] == nil } }
+    /// Who the bar talks to: the picked chat; in Reactive, else the next in the queue.
+    /// With none, Relay finds the chat from the words.
+    var target: Conversation? { selectedChat ?? (mode == .reactive ? next : nil) }
 
     var proactive: some View {
         List(chats) { c in row(c) }
@@ -156,7 +162,7 @@ struct AssistantView: View {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture { pick(c) }
-        .listRowBackground(selected == c.id ? Color.accentColor.opacity(0.08) : nil)
+        .listRowBackground(target?.id == c.id ? Color.accentColor.opacity(0.08) : nil)
     }
 
     /// The chat's latest messages, as Messages shows them.
@@ -192,8 +198,7 @@ struct AssistantView: View {
                     }
                 }
                 HStack {
-                    TextField(selectedChat.map { "What to say to \($0.name)" }
-                              ?? (mode == .reactive ? "Tell Relay what to send, e.g. tell rachel yes" : "Tell Relay what to send, e.g. ask johnny…"),
+                    TextField(target.map { "Tell \($0.name)…" } ?? "Tell Relay what to send, e.g. ask johnny…",
                               text: $say, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...4)
@@ -224,7 +229,7 @@ struct AssistantView: View {
         say = ""
         last = nil
         busy = ""
-        let chat = selectedChat
+        let chat = target
         let inRow = mode == .reactive && chat != nil
         if inRow, let chat {
             answers[chat.id] = Answer(theirs: answers[chat.id]?.theirs ?? chat.lastMessagePreview ?? "")
