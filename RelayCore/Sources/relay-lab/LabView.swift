@@ -216,12 +216,6 @@ struct TryPane: View {
                     Button("Run") { Task { await lab.runStart() } }
                         .disabled(lab.busy != nil || lab.request.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Picker("Finds the chat", selection: $lab.identify) {
-                    Text("A · phone decides").tag(AgentConfig.Identify.matcher)
-                    Text("B · model picks from shortlist").tag(AgentConfig.Identify.candidates)
-                    Text("C · model searches").tag(AgentConfig.Identify.search)
-                }
-                .pickerStyle(.menu)
                 DisclosureGroup("Test requests · \(labCases.count)") {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(labCases.enumerated()), id: \.offset) { _, k in
@@ -254,7 +248,7 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Reactive: pick an unread chat on the left and Relay answers its newest text; Reply to all does that in every chat waiting on you. Proactive: type a request as you'd say it to the glasses and Relay finds the chat; the test requests check it reaches the right one, and the menu picks how it finds it. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Reactive: pick an unread chat on the left and Relay answers its newest text; Reply to all does that in every chat waiting on you. Proactive: type a request as you'd say it to the glasses and Relay finds the chat; the test requests check it reaches the right one. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }

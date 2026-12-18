@@ -40,8 +40,8 @@ final class Lab: ObservableObject {
     @Published var mode = Try.Kind.reply
     /// The Proactive request.
     @Published var request = ""
-    /// How Proactive finds the chat.
-    @Published var identify = AgentConfig().identify
+    /// How Proactive finds the chat: the app's default, or `--identify` for a snapshot.
+    var identify = AgentConfig().identify
     /// The Reactive request.
     @Published var replyRequest = Lab.replyDefault
     static let replyDefault = "reply"

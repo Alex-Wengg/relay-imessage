@@ -1,19 +1,22 @@
 import Foundation
 
 public struct AgentConfig: Sendable {
-    /// Who works out which chat a request means, when the user didn't pick one.
+    /// Who works out which chat a request means, when the user didn't pick one. The default
+    /// is `candidates`: compared on the mock chats (relay-lab --identify-eval), it was as
+    /// right as `matcher` at the same speed, and the only one to place "the boys" in one call.
     public enum Identify: String, Sendable, CaseIterable {
         /// The phone's matcher decides when it's confident; the model searches otherwise.
         case matcher
-        /// The model decides every time, from the matcher's top 3 with why each matched.
+        /// The model decides every time, from the matcher's top 3 with why each matched (and
+        /// the group chats, when nothing matches clearly).
         case candidates
         /// The model searches from scratch with its tools.
         case search
     }
     public var maxModelCalls = 4
     public var historyCount = 15
-    public var identify = Identify.matcher
-    public init(maxModelCalls: Int = 4, historyCount: Int = 15, identify: Identify = .matcher) {
+    public var identify = Identify.candidates
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15, identify: Identify = .candidates) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
         self.identify = identify
@@ -399,6 +402,10 @@ public final class Agent {
             out += "\nDecide which conversation the request means: the order above is the phone's guess, not a decision. "
                 + "If one fits, use it (read_conversation first if you need more of its messages). If none fits, call "
                 + "search_conversations. If you can't tell which one the user means, ask one short question.\n"
+            if kind == .reply, let top = list.first,
+               let theirs = ((try? store.messages(conversationID: top.conversation.id, limit: config.historyCount)) ?? []).last(where: { !$0.isFromMe }) {
+                out += "If it's 1, the text to answer is their newest there: \(line(theirs))\n"
+            }
         }
         out += "\n" + generic(kind)
         return out

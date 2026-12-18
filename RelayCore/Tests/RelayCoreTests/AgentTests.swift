@@ -240,7 +240,7 @@ final class AgentTests: XCTestCase {
         // The first prompt already carried the chat.
         let prompt = model.calls[0][1].content ?? ""
         XCTAssertTrue(prompt.contains("are you coming for dinner sunday?"), prompt)
-        XCTAssertTrue(prompt.contains(#"conversation_id "mom""#), prompt)
+        XCTAssertTrue(prompt.contains(#"id "mom""#), prompt)
     }
 
     func testEachRequestIsReadAsAReplyANewTextOrAQuestion() {
@@ -261,7 +261,7 @@ final class AgentTests: XCTestCase {
         let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "reply to john")
         XCTAssertEqual(result.kind, .reply)
         let prompt = model.calls[0][1].content!
-        XCTAssertTrue(prompt.contains("This is a reply to their newest text: [") && prompt.contains("John Park: you coming?"), prompt)
+        XCTAssertTrue(prompt.contains("the text to answer is their newest there: [") && prompt.contains("John Park: you coming?"), prompt)
     }
 
     func testAChatTheUserHasOpenIsUsedAsIs() async throws {
@@ -410,7 +410,7 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(result.text, "She asked if you're coming for dinner Sunday.")
         XCTAssertTrue(sender.sent.isEmpty)
         XCTAssertEqual(result.trace, [ToolTraceEntry(name: "send_message", status: "held: question")])
-        XCTAssertTrue((model.calls[0][1].content ?? "").contains("question about this chat"))
+        XCTAssertTrue((model.calls[0][1].content ?? "").contains("question about"))
         XCTAssertEqual(try store.outbox().count, 0, "nothing queued")
     }
 
