@@ -156,6 +156,7 @@ struct AssistantView: View {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture { pick(c) }
+        .listRowBackground(selected == c.id ? Color.accentColor.opacity(0.08) : nil)
     }
 
     /// The chat's latest messages, as Messages shows them.
@@ -205,11 +206,16 @@ struct AssistantView: View {
             .background(.bar)
     }
 
-    func pick(_ c: Conversation) { selected = selected == c.id ? nil : c.id }
+    func pick(_ c: Conversation) {
+        withAnimation(.snappy) { selected = selected == c.id ? nil : c.id }
+    }
 
+    /// A disclosure chevron: down while the chat's messages are showing.
     func pickMark(_ c: Conversation) -> some View {
-        Image(systemName: selected == c.id ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(selected == c.id ? Color.accentColor : .secondary)
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(selected == c.id ? 90 : 0))
     }
 
     func send() {
