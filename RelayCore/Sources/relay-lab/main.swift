@@ -38,6 +38,7 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
     let lab = Lab()
     await lab.reset()
     if important { lab.sort = .important }
+    if let m = value(after: "--identify").flatMap(AgentConfig.Identify.init(rawValue:)) { lab.identify = m }
     // --pick "Chat name" selects it; then --reply runs a reply and each --try a new text, to it.
     if let name = value(after: "--pick"), let c = lab.chats.first(where: { $0.name == name }) { lab.select(c.id) }
     if let reply = value(after: "--reply") {
@@ -53,7 +54,6 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
     }
     if args.contains("--tests") {
         lab.mode = .start
-        if let m = value(after: "--identify").flatMap(AgentConfig.Identify.init(rawValue:)) { lab.identify = m }
         await lab.runAllCases()
         for t in lab.tries.reversed() {
             print("\(t.verdict ?? "?") · \(t.request) → \(t.result.conversation?.name ?? t.result.outcome.rawValue)")
