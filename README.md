@@ -1,8 +1,12 @@
 # Relay
 
+Relay means to pass something along in stages—whether that's a message, a signal, a shift of workers, or a baton in a race.
+
 Relay is an iPhone app that lets an AI read and send your iMessages. You say what to send ("tell mom I'm running late", "reply to Sam"); Relay finds the chat, writes the text the way you write in that chat, and sends it. Apple gives apps no access to Messages, so Relay reads and sends through one Apple Shortcut, and keeps your messages in a database on the iPhone.
 
 **Tested on:** iPhone 17 Pro Max, iOS 27.3 (Xcode 27.0, macOS 27.0). The deployment target is iOS 26.0, but no iOS 26 device was tested.
+
+App setup is designed around smart glasses integration, developer feedback, and an intuitive user experience.
 
 ## Setup
 
@@ -33,6 +37,27 @@ Shortcuts automations don't run in the Simulator, so use a real iPhone. If you c
 
 ## How it works
 
+Built to work with smart glasses input in mind. For scope and time, Relay's input is assumed to come from transcriptions.
+
+- **Reactive:** A user with smart glasses should be able to respond to a queue of chats, sorted by newest. The bar answers the next one, with that chat already loaded: "reply", "tell her 9 works". Skip a chat to answer it later; a newer text brings it back. 
+- **Proactive:** every chat. Pick one, or just say who it's for ("ask johnny where the pizza place is", "text the guy whose charger I have"), and Relay finds the chat.
+
+**Tools.** The model writes each text with three tools:
+
+| Tool | Input | What it does | Result |
+|---|---|---|---|
+| `search_conversations` | `query` | Finds chats by name, nickname, relationship ("mom"), group name, or words in the messages ("plumber" finds "Plumbing"). | Up to 5 chats: ID, name, members, why it matched (with the matching text), last message, last active. |
+| `read_conversation` | `conversation_id`, `limit` (1-50) | Reads a chat's latest messages, oldest first; yours are labelled "Me". | The messages. |
+| `send_message` | `conversation_id`, `text` | Sends one text, exactly as given, through the shortcut, and stores it right away so the next read includes it. | `sent`, with the chat and text. |
+
+Every result has a status (`ok`, `sent` or `error`). An error says what went wrong and what to do next, e.g. "unknown conversation_id: call search_conversations to get an ID", or "send failed: the message was not sent; tell the user".
+
+**A request.** Before the model is called, the phone shortlists the likely chats (names, nicknames, "mom", group words, typos), so most requests take one model call and about 1-2 seconds:
+
+1. **Proactive:** find the chat (shortlist, or `search_conversations` when only what was said identifies it), read it, write and send. **Reactive:** the chat is already known, so read and send.
+2. The prompt carries the chat's last 15 messages, so `read_conversation` is only needed for more.
+3. At most 4 model calls; the last can only send or ask, so a request Relay can't place ends in a question, not an error.
+
 **The shortcut** (`Shortcut/Relay Messages.shortcut`) does two jobs. *Send:* it asks Relay for a text waiting to go out, sends it with Send Message, and tells Relay it was sent. *Sync:* it asks Relay which dates to read, runs Find Messages, and hands the messages to Relay in one call. Two automations run it: a notification from Messages or Relay (a new text, or a text to send), and opening Messages or Relay. Nothing in the shortcut talks to the network.
 
 **Sync.**
@@ -41,10 +66,6 @@ Shortcuts automations don't run in the Simulator, so use a real iPhone. If you c
 - **Later syncs** read everything since the newest stored text, re-reading the last 30 minutes to catch edits and unsends. Opening Relay rechecks your newest 150.
 - **No duplicates:** each message has a stable ID, so a repeat is skipped. A text Relay sends is stored right away, so the next read already includes it.
 - **Older chats** come in when someone texts. **Setup › Import more in the background** (off by default) fills in older ones.
-
-**Tools.** The model gets three tools: `search_conversations` (by name or by what was said), `read_conversation`, and `send_message`. Each returns a clear status. Before the model is called, the phone shortlists the likely chats (names, nicknames, "mom", group words), so most requests take one model call and about 1-2 seconds. The last of 4 calls can only send or ask, so a request it can't place ends in a question, not an error.
-
-**Two modes.** **Reactive** is a queue of the chats waiting on you; the bar answers the next one, or skip it for later. **Proactive** lists every chat; pick one, or just say who ("ask johnny where the pizza place is").
 
 **Sample chats.** Setup › **Sample chats** adds 18 made-up chats for demos. Every member is your own number, so a text Relay sends to one comes back to you.
 
@@ -60,11 +81,12 @@ Shortcuts automations don't run in the Simulator, so use a real iPhone. If you c
 ## Design decisions and trade-offs
 
 - **Shortcuts is the only bridge.** It is Apple's only supported way for an app to read and send iMessages, with no Mac needed. The cost: Relay depends on the automations being on, and a send from the open app flashes Shortcuts.
-- **One read at setup, and keep all of it.** Shortcuts can only read texts by date, not by chat, and reading is slow. One read of your newest 300 covers the people you text most and keeps every permission prompt in setup.
+- **One read at setup, and keep all of it.** I found Shortcuts can only read texts by date, not by chat, and reading is slow. One read of your newest 300 covers the people you text most and keeps every permission prompt in setup.
 - **Permissions up front.** Setup sends one text to yourself as well as importing, so the send prompt comes up during setup, not in your first real request.
 - **The phone shortlists, the model decides.** Compared on made-up chats, this was as accurate as the phone alone at the same speed, and handled "the boys" in one call; letting the model search from scratch took 3 calls and sent one text to the wrong chat.
 - **Voice from the chat itself.** Each chat's own recent texts show how you write there, casual or professional.
-- **Every text sends.** Approval is optional in the brief. The one exception: when the person is only in a group chat with you, Relay asks first.
+- In Proactive mode, search quality and time impact latency.
+- I decided to settle on casual and professional prompt styling. Professional settings have a general, universal style, like minimal communication failures and full sentences, but more importantly the model doesn't say the wrong thing; it applies to strangers or any area of uncertainty, as in professional or new settings. Casual mode is more for when the other person is someone the user is more familiar with.
 
 ## Known limitations
 
@@ -75,6 +97,8 @@ Shortcuts automations don't run in the Simulator, so use a real iPhone. If you c
 - Edits, unsends and deletes are caught within 30 minutes, or among your newest 150 texts when Relay opens.
 - Text only, in English: no images, attachments, reactions or voice notes.
 - A bare "reply" decides what to say, and can accept an invitation or propose a time you never gave.
+- **Latency** (request to sent text, iPhone 17 Pro Max): 6 requests in the demo averaged 1.4 s (median 1.15 s). Naming the person or answering a Reactive chat takes one model call, 1.1-1.2 s. Slower: finding a chat by what was said (search first, 2.1 s), the first request after launch (1.6 s, likely the first connection), reading further back, or an unclear request (up to 4 calls, ending in a question).
+- Casual vs formal mode: the model aims for minimal error in professional mode, while casual mode is more about matching the user's style. There are certainly more variations based on relation status to the user such as semi-formal, intimate, strangers or casual.
 
 ## Repository
 
