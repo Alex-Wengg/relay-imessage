@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 9
+    public static let shortcutVersion = 10
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int
@@ -284,6 +284,23 @@ public enum ShortcutBridge {
     }
 
     /// Waits for the Shortcut to report a text sent or failed.
+    static let directSendKey = "bridge.directSend"
+
+    /// Relay is about to run the shortcut itself to send `id` (Relay is on screen). That
+    /// run should send and come straight back: the sync after it would keep Shortcuts on
+    /// screen for seconds, and coming back to Relay runs the "opened" automation, which syncs.
+    public static func expectDirectSend(id: String, store: MessageStore) throws {
+        try store.setState(directSendKey, id)
+    }
+
+    /// What the shortcut does after confirming a send: "done" for the run Relay started to
+    /// send `requestID` (skip the sync), "sync" for any other run.
+    public static func afterSend(requestID: String, store: MessageStore) throws -> String {
+        guard (try store.state(directSendKey)) == requestID else { return "sync" }
+        try store.setState(directSendKey, nil)
+        return "done"
+    }
+
     public static func waitForSend(store: MessageStore, id: String, timeout: TimeInterval = 20) async throws -> String? {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

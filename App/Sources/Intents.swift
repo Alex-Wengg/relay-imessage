@@ -142,7 +142,7 @@ struct ConfirmSentIntent: AppIntent {
         relayLog.notice("text confirmed sent: \(requestID, privacy: .public)")
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NotificationSender.notificationID(requestID)])
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
-        return .result(value: "ok")
+        return .result(value: (try? ShortcutBridge.afterSend(requestID: requestID, store: AppStore.shared)) ?? "sync")
     }
 }
 

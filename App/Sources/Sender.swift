@@ -9,13 +9,15 @@ import UserNotifications
 /// which takes the text from Relay, sends it with Messages and confirms, without leaving
 /// anything on screen. The notification says only that a text is being sent, never what.
 /// iOS doesn't run that automation while Relay is on screen, so then Relay runs the
-/// shortcut directly: Shortcuts opens for a moment and comes back.
+/// shortcut directly: Shortcuts opens for a moment and comes back. That run only sends;
+/// coming back to Relay runs the "opened" automation, which syncs in the background.
 final class NotificationSender: MessageSender {
     static func notificationID(_ outboxID: String) -> String { "send-\(outboxID)" }
 
     func send(_ item: OutboxItem) async throws -> String? {
         let onScreen = await MainActor.run { UIApplication.shared.applicationState == .active }
         if onScreen {
+            try? ShortcutBridge.expectDirectSend(id: item.id, store: AppStore.shared)
             var c = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")!
             c.queryItems = [URLQueryItem(name: "name", value: AppModel.shortcutName),
                             URLQueryItem(name: "x-success", value: "relay://ran"),

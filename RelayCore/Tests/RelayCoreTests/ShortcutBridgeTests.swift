@@ -209,6 +209,15 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertThrowsError(try ShortcutBridge.messageText(requestID: "nope", store: store))
     }
 
+    func testOnlyTheRunRelayStartedToSendSkipsTheSync() throws {
+        let store = try MessageStore.inMemory()
+        XCTAssertEqual(try ShortcutBridge.afterSend(requestID: "a", store: store), "sync", "an automation's send")
+        try ShortcutBridge.expectDirectSend(id: "a", store: store)
+        XCTAssertEqual(try ShortcutBridge.afterSend(requestID: "b", store: store), "sync", "another text")
+        XCTAssertEqual(try ShortcutBridge.afterSend(requestID: "a", store: store), "done")
+        XCTAssertEqual(try ShortcutBridge.afterSend(requestID: "a", store: store), "sync", "only once")
+    }
+
     func testTappingStartTwiceQueuesOneTestText() throws {
         let store = try MessageStore.inMemory()
         let first = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")

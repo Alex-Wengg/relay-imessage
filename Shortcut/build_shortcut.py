@@ -109,6 +109,14 @@ comment("Relay uses this shortcut to copy your messages into Relay's database on
         "and to send texts you asked Relay's assistant to send. It runs entirely on your iPhone. "
         "Please don't edit it.")
 
+# What to do after the send: "sync" unless this is the run Relay started to send while
+# it's on screen, which ConfirmSent answers "done". That run skips the sync, so Shortcuts
+# is on screen for a moment, not seconds; coming back to Relay runs the "opened" automation.
+AFTER = {"Type": "Variable", "VariableName": "RelayAfterSend"}
+after_start = uid()
+add("is.workflow.actions.gettext", UUID=after_start, WFTextActionText=text("sync"))
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelayAfterSend", WFInput=attachment(out(after_start, "Text")))
+
 # 1. Send a waiting text, if any.
 comment("Send: Relay hands over at most one text you approved. If there is none, this step does nothing.")
 pending = relay("GetPendingTextIntent")
@@ -124,13 +132,19 @@ to = relay("GetMessageRecipientsIntent", requestID=text(out(send, "Dictionary", 
 add("is.workflow.actions.sendmessage", UUID=uid(), ShowWhenRun=False,
     WFSendMessageActionRecipients=attachment(out(to, "Recipients")),
     WFSendMessageContent=text(out(body, "Text", as_(TEXT))))
-relay("ConfirmSentIntent", requestID=text(out(send, "Dictionary", key("id"))))
+confirmed = relay("ConfirmSentIntent", requestID=text(out(send, "Dictionary", key("id"))))
+add("is.workflow.actions.setvariable", UUID=uid(), WFVariableName="RelayAfterSend", WFInput=attachment(out(confirmed, "Result")))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFControlFlowMode=2)
 
 # 2. Sync: fetch the date range Relay asks for and save it.
+comment("When Relay runs this only to send while it's open, stop here: it syncs when you're back in Relay.")
+sync_block = uid()
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=sync_block, WFControlFlowMode=0,
+    WFCondition=5, WFConditionalActionString="done",
+    WFInput={"Type": "Variable", "Variable": attachment(AFTER)})
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "9"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "10"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
@@ -258,6 +272,7 @@ combined = uid()
 add("is.workflow.actions.text.combine", UUID=combined, text=attachment(out(results, "Repeat Results")),
     WFTextSeparator="New Lines")
 relay("ImportMessagesIntent", messages=attachment(out(combined, "Combined Text")), source=text("shortcut"))
+add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=sync_block, WFControlFlowMode=2)
 # End on nothing. When Relay runs this shortcut (a send while Relay is on screen, or
 # Setup), Shortcuts hands the last action's result back to Relay through x-success, and
 # asks first: that result is built from messages and contacts, so the prompt read "share
