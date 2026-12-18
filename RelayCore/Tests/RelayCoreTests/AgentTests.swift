@@ -7,9 +7,12 @@ final class ScriptedModel: ModelClient {
     var modelName = "fake"
     var responses: [ModelResponse]
     private(set) var calls: [[ChatMessage]] = []
+    /// The tools each call offered, by name.
+    private(set) var tools: [[String]] = []
     init(_ responses: [ModelResponse]) { self.responses = responses }
     func complete(messages: [ChatMessage], tools: [[String: Any]]) async throws -> ModelResponse {
         calls.append(messages)
+        self.tools.append(tools.compactMap { ($0["function"] as? [String: Any])?["name"] as? String })
         guard !responses.isEmpty else { throw ModelError.badResponse("script ran out") }
         return responses.removeFirst()
     }
@@ -280,6 +283,25 @@ final class AgentTests: XCTestCase {
         let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell sam I'm free at 7", to: john)
         XCTAssertEqual(result.outcome, .sent)
         XCTAssertEqual(result.conversation?.id, "sam", "John's chat was open, the text went to Sam")
+    }
+
+    func testTheLastCallCanOnlySendOrAsk() async throws {
+        let store = try makeStore()
+        func search(_ q: String, _ id: String) -> ToolCall {
+            ToolCall(id: id, name: RelayTools.searchConversations, arguments: #"{"query":"\#(q)"}"#)
+        }
+        let model = ScriptedModel([
+            ModelResponse(text: nil, toolCalls: [search("recruiter", "s1")]),
+            ModelResponse(text: nil, toolCalls: [search("hiring", "s2")]),
+            ModelResponse(text: nil, toolCalls: [search("job", "s3")]),
+            ModelResponse(text: "Which recruiter do you mean?"),
+        ])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "reply to the recruiter")
+        XCTAssertEqual(result.outcome, .reply, "a question back, not an error")
+        XCTAssertEqual(result.text, "Which recruiter do you mean?")
+        XCTAssertEqual(model.tools.last, [RelayTools.sendMessage])
+        XCTAssertTrue(model.tools[0].contains(RelayTools.searchConversations))
+        XCTAssertEqual(model.calls.last?.last?.content, Agent.lastStep)
     }
 
     func testANewTextSaysSo() async throws {

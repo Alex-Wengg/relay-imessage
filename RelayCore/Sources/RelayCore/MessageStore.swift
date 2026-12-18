@@ -252,22 +252,63 @@ public final class MessageStore: @unchecked Sendable {
         }
     }
 
-    /// Full-text search over message text; returns matching conversation IDs with a hit count.
-    public func searchText(_ query: String, limit: Int = 10) throws -> [(conversationID: String, hits: Int, snippet: String)] {
-        let terms = query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .filter { $0.count > 1 }.map { "\"\($0)\"" }
-        guard !terms.isEmpty else { return [] }
-        let match = terms.joined(separator: " OR ")
-        return try queue.sync {
+    /// Full-text search over message text. Each word also finds its other forms: "plumber"
+    /// finds "Plumbing", "taco" finds "tacos", "502" finds "502s". Chats come back with the
+    /// most of the query's words first; `snippet` is the text that matched best.
+    public func searchText(_ query: String, limit: Int = 10) throws
+        -> [(conversationID: String, hits: Int, words: Int, snippet: String)] {
+        let stems = Self.searchStems(query)
+        guard !stems.isEmpty else { return [] }
+        let match = stems.map { $0.count >= 3 ? "\"\($0)\"*" : "\"\($0)\"" }.joined(separator: " OR ")
+        let rows: [(id: String, text: String)] = try queue.sync {
             try db.query("""
-                SELECT conversation_id, COUNT(*) AS hits, MAX(text) AS snippet FROM messages_fts
-                WHERE messages_fts MATCH ? GROUP BY conversation_id ORDER BY hits DESC LIMIT ?
-                """, [.text(match), .int(Int64(limit))]).compactMap { row in
+                SELECT conversation_id, text FROM messages_fts WHERE messages_fts MATCH ?
+                ORDER BY bm25(messages_fts) LIMIT 500
+                """, [.text(match)]).compactMap { row in
                 guard let id = row["conversation_id"]?.string else { return nil }
-                return (id, row["hits"]?.int ?? 0, row["snippet"]?.string ?? "")
+                return (id, row["text"]?.string ?? "")
             }
         }
+        var order: [String] = []
+        var found: [String: (hits: Int, words: Set<String>, snippet: String)] = [:]
+        for (id, text) in rows {
+            let tokens = Self.words(text)
+            let hit = Set(stems.filter { s in tokens.contains { $0 == s || (s.count >= 3 && $0.hasPrefix(s)) } })
+            if found[id] == nil { order.append(id); found[id] = (0, [], text) }
+            found[id]!.hits += 1
+            found[id]!.words.formUnion(hit)
+        }
+        return order.enumerated()
+            .sorted { a, b in
+                let x = found[a.element]!, y = found[b.element]!
+                return (x.words.count, x.hits, -a.offset) > (y.words.count, y.hits, -b.offset)
+            }
+            .prefix(limit)
+            .map { ($0.element, found[$0.element]!.hits, found[$0.element]!.words.count, found[$0.element]!.snippet) }
     }
+
+    /// Lowercased words without accents, as the search index stores them.
+    static func words(_ text: String) -> [String] {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+    }
+
+    /// The query's words that say something, each cut to a stem that its other forms start
+    /// with: "plumber" and "plumbing" both start with "plumb". A stem keeps 4 letters or more.
+    static func searchStems(_ query: String) -> [String] {
+        var seen = Set<String>()
+        return words(query).filter { $0.count > 1 && !searchStopWords.contains($0) }.map { w in
+            for suffix in ["ings", "ing", "ers", "er", "ed", "es", "s"] where w.hasSuffix(suffix) && w.count - suffix.count >= 4 {
+                return String(w.dropLast(suffix.count))
+            }
+            return w
+        }.filter { seen.insert($0).inserted }
+    }
+
+    static let searchStopWords: Set<String> = [
+        "the", "an", "and", "or", "to", "of", "in", "on", "at", "for", "with", "from", "my", "me", "im", "is", "it",
+        "that", "this", "who", "whoever", "guy", "person", "someone", "about", "you", "your", "ur",
+    ]
 
     public func stats() throws -> (conversations: Int, messages: Int, mine: Int) {
         try queue.sync {

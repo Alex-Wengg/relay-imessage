@@ -50,7 +50,33 @@ struct IdentifyCase {
 }
 
 /// The ones the lab offers: those that run on the full set of mock chats.
-let labCases = identifyCases.filter { $0.without.isEmpty }
+let labCases = (identifyCases + searchCases).filter { $0.without.isEmpty }
+
+/// Requests only the messages' words can place: no chat or contact is called that.
+let searchCases: [IdentifyCase] = [
+    .init(request: "tell chris I'm free at 11", expect: .chat("+1 (416) 555-0142"), note: "search: name only in a text"),
+    .init(request: "tell dave 9 works", expect: .chat("+1 (905) 555-0163"), note: "search: name only in a text"),
+    .init(request: "tell mike I sold too", expect: .chat("+1 (613) 555-0118"), note: "search: name only in a text"),
+    .init(request: "tell the recruiter from harbor search 11 works", expect: .chat("+1 (416) 555-0142"), note: "search: company"),
+    .init(request: "tell whoever's hosting the bbq I'm bringing chips", expect: .chat("Jonathan Smith"), note: "search: topic"),
+    .init(request: "tell my belay partner I'm running late", expect: .chat("Sam Ortiz"), note: "search: topic"),
+    .init(request: "tell whoever asked about wings I'll drive", expect: .chat("the meme team 💀"), note: "search: topic"),
+    .init(request: "tell whoever needs the timeline it's coming friday", expect: .chat("Daniel Price"), note: "search: topic"),
+    .init(request: "tell the person who wanted the article I'll send it tonight", expect: .chat("Sam Lee"), note: "search: topic"),
+    .init(request: "tell whoever mailed me the card I'll call this weekend", expect: .chat("Grandpa Joe"), note: "search: topic"),
+    .init(request: "ask whoever saw the 502s if staging is fixed", expect: .chat("Work crew"), note: "search: topic"),
+    .init(request: "tell the taco guy I'm down", expect: .chat("José 🌮"), note: "search: word form (tacos)"),
+    .init(request: "ask whoever saw the 502 errors if staging is fixed", expect: .chat("Work crew"), note: "search: word form (502s)"),
+    .init(request: "tell the climber guy I'll bring my shoes", expect: .chat("Sam Ortiz"), note: "search: word form (climbing)"),
+    .init(request: "text 613 555 0118 that I'm still holding", expect: .chat("+1 (613) 555-0118"), note: "search: a number"),
+    .init(request: "tell my climbing buddy I'm in", expect: .either(["Jordan Reyes", "Sam Ortiz"]), note: "search: two chats match"),
+    .init(request: "tell whoever asked about standup 10:30 works", expect: .either(["Work crew", "Dan Kim"]),
+          note: "search: two chats match"),
+    .init(request: "reply to the recruiter", expect: .either(["Dana Whitfield", "+1 (416) 555-0142", "Morgan Ellis"]),
+          note: "search: three chats fit"),
+    .init(request: "tell my landlord the rent is in", expect: .none, note: "search: nothing matches"),
+    .init(request: "tell the dentist I need to reschedule", expect: .none, note: "search: nothing matches"),
+]
 
 let identifyCases: [IdentifyCase] = [
     .init(request: "tell mom I'm running 10 minutes late", expect: .chat("Mom"), note: "relationship"),
@@ -96,24 +122,22 @@ func mockStore(without: Set<String>) throws -> MessageStore {
 }
 
 @MainActor
-func identifyEval(repeats: Int, out: String?) async {
+func identifyEval(cases identifyCases: [IdentifyCase] = identifyCases, modes: [AgentConfig.Identify] = AgentConfig.Identify.allCases,
+                  repeats: Int, out: String?) async {
     let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"]
     let file = try? String(contentsOfFile: NSHomeDirectory() + "/.config/relay-openrouter-key", encoding: .utf8)
     guard let key = (env ?? file)?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
         print("No OpenRouter key."); return
     }
     let client = OpenRouterClient(apiKey: key)
-    let modes = AgentConfig.Identify.allCases
 
     struct Run { var mode: AgentConfig.Identify; var c: Int; var verdict: String; var to: String; var text: String; var ms: Double; var calls: Int; var tools: String }
     var runs: [Run] = []
 
-    // One request at a time in each mode, the three modes side by side, so they meet the
-    // same network.
-    for r in 0..<repeats {
-        for (ci, k) in identifyCases.enumerated() {
+    // One request at a time, its repeats and modes side by side, so they meet the same network.
+    for (ci, k) in identifyCases.enumerated() {
             await withTaskGroup(of: Run?.self) { group in
-                for mode in modes {
+                for mode in modes { for _ in 0..<repeats {
                     group.addTask { @MainActor in
                         guard let store = try? mockStore(without: k.without) else { return nil }
                         let newest = (try? store.latestIncoming(limit: 1))?.first.flatMap { try? store.conversation(id: $0.conversationID) }?.name
@@ -126,10 +150,9 @@ func identifyEval(repeats: Int, out: String?) async {
                         return Run(mode: mode, c: ci, verdict: verdict, to: to, text: text.replacingOccurrences(of: "\n", with: " "),
                                    ms: res.timings.totalMs, calls: res.modelCalls, tools: res.trace.map(\.name).joined(separator: ">"))
                     }
-                }
+                } }
                 for await run in group { if let run { runs.append(run) } }
             }
-        }
     }
     func pct(_ xs: [Double], _ p: Double) -> Double {
         let s = xs.sorted(); return s.isEmpty ? 0 : s[min(s.count - 1, Int(Double(s.count - 1) * p + 0.5))]

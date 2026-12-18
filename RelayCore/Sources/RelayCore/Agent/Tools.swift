@@ -12,6 +12,11 @@ public enum RelayTools {
     public static let readConversation = "read_conversation"
     public static let sendMessage = "send_message"
 
+    /// Only send_message: for the last call, which can send or ask but not look further.
+    public static var sendOnly: [[String: Any]] {
+        schemas.filter { (($0["function"] as? [String: Any])?["name"] as? String) == sendMessage }
+    }
+
     public static var schemas: [[String: Any]] {
         [
             function(searchConversations,
@@ -94,8 +99,10 @@ public final class ToolExecutor {
             reasons[c.conversation.id] = c.reason
         }
         for hit in (try? store.searchText(query, limit: 10)) ?? [] {
-            scores[hit.conversationID, default: 0] += min(Double(hit.hits), 3)
-            reasons[hit.conversationID] = [reasons[hit.conversationID], "\(hit.hits) message(s) mention it"]
+            // More of the query's words in a chat beats the same word many times.
+            scores[hit.conversationID, default: 0] += min(Double(hit.words), 3) + min(Double(hit.hits), 3) / 10
+            let said = hit.snippet.count > 90 ? hit.snippet.prefix(90) + "…" : Substring(hit.snippet)
+            reasons[hit.conversationID] = [reasons[hit.conversationID], "\(hit.hits) message(s) mention it, e.g. \"\(said)\""]
                 .compactMap { $0 }.joined(separator: ", ")
         }
         let byID = Dictionary(uniqueKeysWithValues: conversations.map { ($0.id, $0) })

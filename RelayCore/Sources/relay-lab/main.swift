@@ -95,12 +95,16 @@ let args = CommandLine.arguments
 func value(after flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
 // `--identify-eval [repeats] [out.tsv]`: the three ways of picking the chat, compared.
-if let i = args.firstIndex(of: "--identify-eval") {
+// `--search-eval [repeats] [out.tsv]`: the requests only the messages' words can place, in
+// the app's default mode.
+if let i = args.firstIndex(where: { $0 == "--identify-eval" || $0 == "--search-eval" }) {
     let repeats = args.dropFirst(i + 1).first.flatMap { Int($0) } ?? 3
     let out = args.dropFirst(i + 2).first.flatMap { $0.hasSuffix(".tsv") ? $0 : nil }
+    let search = args[i] == "--search-eval"
     DispatchQueue.main.async {
         Task { @MainActor in
-            await identifyEval(repeats: repeats, out: out)
+            if search { await identifyEval(cases: searchCases, modes: [AgentConfig().identify], repeats: repeats, out: out) }
+            else { await identifyEval(repeats: repeats, out: out) }
             exit(0)
         }
     }

@@ -205,11 +205,14 @@ public final class Agent {
         }
         var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(userPrompt)]
 
-        // 3. At most a few model calls; usually one.
-        for _ in 0..<config.maxModelCalls {
+        // 3. At most a few model calls; usually one. The last one can only send or ask: no more
+        // searching or reading, so a request it can't place ends in a question, not an error.
+        for call in 0..<config.maxModelCalls {
+            let last = call > 0 && call == config.maxModelCalls - 1
+            if last { messages.append(.user(Self.lastStep)) }
             let response: ModelResponse
             do {
-                response = try await model.complete(messages: messages, tools: RelayTools.schemas)
+                response = try await model.complete(messages: messages, tools: last ? RelayTools.sendOnly : RelayTools.schemas)
             } catch {
                 result.error = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
                 result.text = "Couldn't reach the model: \(result.error!)"
@@ -414,6 +417,11 @@ public final class Agent {
     }
 
     /// For `.search`: only the request; the model finds the chat with its tools.
+    static let lastStep = """
+    Last step: no more searching or reading. If you know which chat the user means, send the text now with \
+    send_message. Otherwise ask the user one short question, naming the chats it could be.
+    """
+
     func searchPrompt(request: String, kind: RequestKind) -> String {
         var out = header(request)
         if let newest = (try? store.latestIncoming(limit: 1))?.first, let c = try? store.conversation(id: newest.conversationID) {

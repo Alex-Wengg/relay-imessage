@@ -93,6 +93,33 @@ final class MessageStoreTests: XCTestCase {
         try store.importMessages([msg("a", "pizza at 7?", at: 1), msg("b", "ok", at: 2, chat: "chat-2")], source: "import")
         XCTAssertEqual(try store.searchText("where's the pizza").first?.conversationID, "chat-1")
     }
+
+    func testSearchFindsOtherFormsOfAWord() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([
+            msg("a", "Hi, this is Dave from Brightline Plumbing", at: 1),
+            msg("b", "tacos tonight??", at: 2, chat: "chat-2"),
+            msg("c", "anyone seeing 502s on staging?", at: 3, chat: "chat-3"),
+            msg("d", "hey its sam from the climbing gym", at: 4, chat: "chat-4"),
+            msg("e", "José says hi", at: 5, chat: "chat-5"),
+        ], source: "import")
+        for (query, chat) in [("plumber", "chat-1"), ("taco", "chat-2"), ("502", "chat-3"), ("climber", "chat-4"), ("jose", "chat-5")] {
+            XCTAssertEqual(try store.searchText(query).map(\.conversationID), [chat], query)
+        }
+        XCTAssertTrue(try store.searchText("the guy").isEmpty, "only words that say something")
+    }
+
+    func testSearchPutsTheChatWithMoreOfTheWordsFirst() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([
+            msg("a", "u down for climbing saturday", at: 1),
+            msg("b", "climbing again? climbing is life", at: 2),
+            msg("c", "sam from the climbing gym. bring ur shoes this time", at: 3, chat: "chat-2"),
+        ], source: "import")
+        let hits = try store.searchText("climber shoes")
+        XCTAssertEqual(hits.map(\.conversationID), ["chat-2", "chat-1"])
+        XCTAssertEqual(hits.first?.words, 2)
+    }
 }
 
 final class ImportPayloadTests: XCTestCase {
