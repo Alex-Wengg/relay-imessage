@@ -166,7 +166,7 @@ struct OnboardingView: View {
             Instruction(items: ["Tap **Open Shortcut**.",
                                 "On each automation, tap \(Image(systemName: "chevron.down.circle")), then turn **Enabled** on and **Notify** off."])
             Example()
-            Instruction(items: ["**Optional:** tap **Test**, then go anywhere but Relay and Messages: the Home Screen, another app, or lock your phone. Come back when the notification says it passed."],
+            Instruction(items: ["Tap **Test** and allow notifications: they're how Relay hands texts to the shortcut. Then go anywhere but Relay and Messages: the Home Screen, another app, or lock your phone. Come back when the notification says it passed."],
                         start: 3)
             switch model.backgroundTest {
             case .passed: Result(ok: true, text: "Passed. Sending works.")
@@ -225,7 +225,10 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
                 .disabled(model.backgroundTest.isRunning)
             }
-            Button(model.backgroundTest == .passed || model.automationVerifiedAt != nil ? "Continue" : "Skip for now") { step = .done }.padding(.top, 8)
+            // Skipping the test still asks for notifications: without them nothing is sent.
+            Button(model.backgroundTest == .passed || model.automationVerifiedAt != nil ? "Continue" : "Skip for now") {
+                Task { _ = await model.ensureNotifications(); step = .done }
+            }.padding(.top, 8)
         case .done:
             Primary("Start") { model.onboarded = true }
         }
