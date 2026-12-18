@@ -2,8 +2,9 @@ import RelayCore
 import SwiftUI
 
 /// Relay's two modes. Reactive: the chats waiting on you (their text is the newest), each
-/// with Reply. Proactive: every chat; pick one and say what to send, or just say it and
-/// Relay finds the chat from your words. While sample chats are in, only they are listed.
+/// with Reply. Proactive: every chat. In both, pick a chat and say what to send, or just
+/// say it and Relay finds the chat from your words. While sample chats are in, only they
+/// are listed.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
     enum Mode: String, CaseIterable { case reactive = "Reactive", proactive = "Proactive" }
@@ -35,6 +36,8 @@ struct AssistantView: View {
             case .proactive: proactive
             }
         }
+        .safeAreaInset(edge: .bottom) { bar }
+        .onChange(of: mode) { selected = nil; last = nil }
         .safeAreaInset(edge: .top) {
             if !model.hasKey {
                 Text("Add an OpenRouter key in Setup first.").font(.subheadline).foregroundStyle(.secondary)
@@ -58,7 +61,10 @@ struct AssistantView: View {
     var reactive: some View {
         List(waiting) { c in
             VStack(alignment: .leading, spacing: 6) {
-                header(c)
+                HStack {
+                    header(c)
+                    pickMark(c)
+                }
                 Text(answers[c.id]?.theirs ?? c.lastMessagePreview ?? "")
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
                 if let r = answers[c.id]?.result {
@@ -79,6 +85,8 @@ struct AssistantView: View {
                 }
             }
             .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .onTapGesture { pick(c) }
         }
         .overlay {
             if waiting.isEmpty {
@@ -107,22 +115,24 @@ struct AssistantView: View {
 
     var proactive: some View {
         List(chats) { c in
-            Button {
-                selected = selected == c.id ? nil : c.id
-            } label: {
+            Button { pick(c) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         header(c)
                         Text(c.lastMessagePreview ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Image(systemName: selected == c.id ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(selected == c.id ? Color.accentColor : .secondary)
+                    pickMark(c)
                 }
             }
             .tint(.primary)
         }
         .overlay { if chats.isEmpty { ContentUnavailableView("No chats yet", systemImage: "tray") } }
-        .safeAreaInset(edge: .bottom) {
+        .refreshable { model.reload() }
+    }
+
+    // MARK: The bar: say what to send, to the picked chat or to whoever your words name
+
+    var bar: some View {
             VStack(alignment: .leading, spacing: 8) {
                 if busy == "" {
                     ProgressView().frame(maxWidth: .infinity)
@@ -134,7 +144,8 @@ struct AssistantView: View {
                     }
                 }
                 HStack {
-                    TextField(selectedChat.map { "What to say to \($0.name)" } ?? "Tell Relay what to send, e.g. ask johnny…",
+                    TextField(selectedChat.map { "What to say to \($0.name)" }
+                              ?? (mode == .reactive ? "Tell Relay what to send, e.g. tell rachel yes" : "Tell Relay what to send, e.g. ask johnny…"),
                               text: $say, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...4)
@@ -145,8 +156,13 @@ struct AssistantView: View {
             }
             .padding()
             .background(.bar)
-        }
-        .refreshable { model.reload() }
+    }
+
+    func pick(_ c: Conversation) { selected = selected == c.id ? nil : c.id }
+
+    func pickMark(_ c: Conversation) -> some View {
+        Image(systemName: selected == c.id ? "checkmark.circle.fill" : "circle")
+            .foregroundStyle(selected == c.id ? Color.accentColor : .secondary)
     }
 
     func send() {
@@ -156,8 +172,14 @@ struct AssistantView: View {
         last = nil
         busy = ""
         let chat = selectedChat
+        let inRow = mode == .reactive && chat != nil
+        if inRow, let chat {
+            answers[chat.id] = Answer(theirs: answers[chat.id]?.theirs ?? chat.lastMessagePreview ?? "")
+            busy = chat.id
+        }
         Task {
-            last = await agent.run(request: text, to: chat)
+            let r = await agent.run(request: text, to: chat)
+            if inRow, let chat { answers[chat.id]?.result = r } else { last = r }
             busy = nil
             model.reload()
         }

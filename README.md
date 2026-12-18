@@ -59,7 +59,9 @@ Nothing in the shortcut talks to the network.
 The Assistant has two modes at the top:
 
 - **Reactive** lists the chats waiting on you (their text is the newest), each with **Reply**.
-- **Proactive** lists every chat. Pick one and say what to send, or pick none and just say it ("ask johnny where the pizza place is"): Relay finds the chat from your words.
+- **Proactive** lists every chat.
+
+Both have the request bar at the bottom: pick a chat and say what to send, or pick none and just say it ("ask johnny where the pizza place is"), and Relay finds the chat from your words.
 
 Under each result the app shows the time from request to sent text, and how many model calls it took.
 
