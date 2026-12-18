@@ -377,7 +377,7 @@ public enum ShortcutBridge {
     public static func queueSetupTest(store: MessageStore, to handle: String, now: Date = Date()) throws -> OutboxItem {
         if let sent = try store.lastSent(conversationID: "setup-test"), sent.recipients == [handle] { return sent }
         try store.cancelPending(conversationID: "setup-test", reason: "replaced by a newer test")
-        return try store.enqueue(conversationID: "setup-test", text: "Relay is set up ✓ This text checks that Relay can send for you.",
+        return try store.enqueue(conversationID: "setup-test", text: "Relay setup test: sending works ✓",
                           now: now, recipients: [handle])
     }
 

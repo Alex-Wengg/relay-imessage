@@ -71,13 +71,16 @@ public enum ImportPayload {
         let guid = str("id", "guid", "messageguid", "messageid")
             ?? derivedID(conversationID: conversationID, date: date, sender: senderName ?? "", text: text)
 
-        let isFromMe: Bool
+        var isFromMe: Bool
         if let flag = bool(obj["isfromme"] ?? obj["fromme"] ?? obj["outgoing"] ?? obj["sent"]) {
             isFromMe = flag
         } else {
             let who = [senderName, senderHandle].compactMap { $0?.lowercased() }
             let owners = Set(ownerNames.map { $0.lowercased() } + ["me"])
             isFromMe = who.isEmpty || who.contains(where: owners.contains)
+            // Shortcuts gives no sender for a number not in Contacts, so "no sender" can be
+            // them. In a short-code chat (a bank, a login service) it is: nobody texts those.
+            if who.isEmpty, let chat = convName, Conversation.isShortCode(chat) { isFromMe = false }
         }
         var isGroup = bool(obj["isgroup"] ?? obj["group"])
         if isGroup == nil, !participants.isEmpty { isGroup = participants.count > 1 }

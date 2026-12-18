@@ -194,6 +194,12 @@ final class ShortcutBridgeTests: XCTestCase {
             text("4", from: "Sam", "door code is 4821"),
             text("5", from: "+1 (650) 555-0101", "Hi, this is Dave confirming tomorrow at 9"),
         ], store: store)
+        // As Shortcuts really sends them: no sender, so they parse as yours.
+        let parsed = ImportPayload.parse([#"{"text":"Your Example account code is: 482913. Do not share it.","date":"2026-12-17T22:00:00Z","from":"","chatName":"55123"}"#,
+                                          #"{"text":"[Acme] Verification code:730194","date":"2026-12-16T22:00:00Z","from":"","chatName":"+1 (888) 555-0199"}"#,
+                                          #"{"text":"Your card was charged $40","date":"2026-12-16T21:00:00Z","from":"","chatName":"72975"}"#]).messages
+        XCTAssertEqual(try ShortcutBridge.messagesToKeep(parsed, store: store).map(\.text), ["Your card was charged $40"])
+        XCTAssertEqual(parsed.last?.isFromMe, false, "a short code's texts are theirs")
         XCTAssertEqual(kept.map(\.guid).sorted(), ["3", "4", "5"])
     }
 

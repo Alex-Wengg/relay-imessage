@@ -9,7 +9,7 @@ Relay is an iPhone app that lets an AI read and send your iMessages. You say wha
 You start with only the app installed. Each setup step checks itself, and says what to do when the check fails.
 
 1. **Add the Relay Messages shortcut.** The shortcut is bundled in the app. Tap **Add Shortcut**, add it in Shortcuts, and come back.
-2. **Allow reading and sending.** Enter your phone number, pick how far back to import (30 days by default), and tap **Start**. Shortcuts opens once. It asks up to 4 times: to run Relay's actions, to send a text, to share Relay's dates with Messages, and, once it has read your messages, to share them with Relay. Tap **Allow** or **Always Allow** each time. The first run imports your newest chats and texts you once, so every permission prompt comes up now and never again. Then it returns to Relay.
+2. **Allow reading and sending.** Enter your phone number, pick how many of your newest texts to import and how far back (300 texts and 30 days to start; the slider shows the expected time, about 30 seconds for 300 including your taps), and tap **Start**. Shortcuts opens once. It asks up to 4 times: to run Relay's actions, to send a text, to share Relay's dates with Messages, and, once it has read your messages, to share them with Relay. Tap **Allow** or **Always Allow** each time. The first run imports your newest chats and sends you one test text ("Relay setup test: sending works ✓"), so every permission prompt comes up now and never again. Then it returns to Relay.
 3. **Let it run on its own.** Tap **Open Shortcut**. On each of its two automations, tap the circled arrow, then turn **Enabled** on and **Notify** off (Setup shows a picture). Tap **Test**, allow notifications (how Relay hands texts to the shortcut), and leave Relay, for anywhere but Messages, whose "opened" automation runs the shortcut too: iOS runs the automation only while Relay isn't on screen. The test starts when you leave, and a notification says when it passed (or, 20 seconds on, that it didn't run).
 
 After setup, the **Setup** tab shows every requirement with a live check and one fix for it: the shortcut (imported, and only one copy), the automations, notifications, and the model key. To set up again, tap **Reset everything** under Diagnostics. After a confirmation it deletes Relay's messages, chats and settings on the iPhone and starts setup over; the Relay Messages shortcut you delete yourself in Shortcuts (Relay can't), so setup adds it fresh.
@@ -22,8 +22,10 @@ The demo build carries an OpenRouter key, so a tester needs no key of their own.
 brew install xcodegen
 echo 'OPENROUTER_KEY = sk-or-...' > Secrets.xcconfig   # optional, git-ignored
 xcodegen generate
-open Relay.xcodeproj                                    # set your team, run on an iPhone
+open Relay.xcodeproj                                    # run on an iPhone
 ```
+
+To build for your own iPhone, first set two values in `project.yml`, then run `xcodegen generate`: `DEVELOPMENT_TEAM` to your Apple team, and `bundleIdPrefix` to your own (bundle IDs are unique across Apple). A free Apple account works, but the app then needs reinstalling every 7 days. Without a key in `Secrets.xcconfig`, add one in Setup.
 
 Shortcuts automations don't run in the Simulator, so use a real iPhone. If you change the shortcut, rebuild and re-sign it with `python3 Shortcut/build_shortcut.py`. This needs macOS's `shortcuts sign`.
 
@@ -96,7 +98,7 @@ The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, 
 - Sync runs only when an automation fires: a Messages notification, or opening Messages or Relay. A text in a chat whose notifications are hidden arrives at the next sync.
 - Shortcuts keeps both copies when the shortcut is added twice. Relay runs it by its exact name and warns when there's more than one.
 - iOS 27.3 gives the Shortcut no conversation ID, so chats are told apart by display name. When a contact is saved or renamed, a one-on-one chat is matched back to the old one by the person's number or email, so it stays one chat (only for the most recent chats, where the Shortcut reads members). A renamed group chat starts a new chat.
-- Shortcuts' message type has no "sent by me" flag. Relay recognizes your texts by your number (entered in setup) and their sender field.
+- Shortcuts' message type has no "sent by me" flag. Relay recognizes your texts by your number (entered in setup) and their sender field. Shortcuts gives no sender for a number that isn't in Contacts, so texts from one read as yours ("You:"), and such a chat isn't listed in Reactive. Short-code chats (3 to 6 digits) are the exception, taken as theirs. Verification codes from either are dropped at import whatever the sender says.
 - Edits, unsends and deletes are picked up within the 30-minute re-read (which covers iMessage's 15-minute edit and 2-minute unsend limits), or among your newest 150 texts when you open Relay. A text deleted further back stays in Relay.
 - Text only, in English. No images, attachments, reactions or voice notes; that matches the brief's scope.
 - Known reply problems:
@@ -117,7 +119,7 @@ The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, 
 
 ```sh
 cd RelayCore
-swift test                                       # 73 tests
+swift test                                       # 97 tests
 swift build -c release --product relay-lab && .build/release/relay-lab
 ```
 
