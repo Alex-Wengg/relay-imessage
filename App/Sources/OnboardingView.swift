@@ -162,8 +162,7 @@ struct OnboardingView: View {
             }
 
         case .automate:
-            Header(number: 3, title: "Let it run on its own",
-                   text: "Two automations sync and send texts in the background.")
+            Header(number: 3, title: "Let it run on its own")
             if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
             Instruction(items: ["Tap **Open Shortcut**.",
                                 "On each automation, tap \(Image(systemName: "chevron.down.circle")), then turn **Enabled** on and **Notify** off."])
@@ -281,12 +280,12 @@ private struct Primary: View {
 private struct Header: View {
     let number: Int
     let title: String
-    let text: String
+    var text: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Step \(number) of 4").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
             Text(title).font(.title.bold())
-            Text(text).font(.title3).foregroundStyle(.secondary)
+            if let text { Text(text).font(.title3).foregroundStyle(.secondary) }
         }
     }
 }
