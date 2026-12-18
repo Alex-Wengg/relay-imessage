@@ -74,6 +74,8 @@ struct GetSyncWindowIntent: AppIntent {
             throw RelayIntentError(e.description)
         }
         let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
+        try? AppStore.shared.setState("bridge.lastWindowAt", ISO8601DateFormatter().string(from: Date()))
+        await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         relayLog.notice("sync window: \(window.kind, privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
         return .result(value: ShortcutBridge.json(window))
     }

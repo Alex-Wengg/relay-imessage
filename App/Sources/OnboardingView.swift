@@ -117,8 +117,11 @@ struct OnboardingView: View {
                      : "Your newest chats come in now; older ones fill in as Relay syncs. 10 messages from each chat, kept on this iPhone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Shortcuts will ask to share your messages with Relay and to send a text. Tap **Always Allow** each time; it asks only this once.")
+            Text("Shortcuts asks up to three times: to send a text, to share Relay's dates with Messages, and to share your messages with Relay. Tap **Always Allow** each time; it asks only this once.")
             PromptPreview()
+            if model.syncCallback != .success, !model.firstRunStages().isEmpty {
+                FirstRunProgress(stages: model.firstRunStages(), saved: model.firstRunSaved) { model.openShortcutsApp() }
+            }
             switch model.syncCallback {
             case .success:
                 Result(ok: true, text: "Imported \(model.stats.messages) messages from \(model.stats.conversations) chats.")
@@ -208,10 +211,11 @@ struct OnboardingView: View {
             }
             Button("I've added it") { step = .allow }.padding(.top, 8)
         case .allow:
-            if model.syncCallback == .success {
+            if model.syncCallback == .success || model.firstRunSaved {
                 Primary("Continue") { step = .automate }
             } else {
                 Primary(importing ? "Waiting for Shortcuts…" : "Start") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     importing = true
                     model.startFirstRun(handle: myNumber)
                 }
@@ -233,6 +237,38 @@ struct OnboardingView: View {
 }
 
 // MARK: Pieces
+
+/// The first run, live: what has happened and what's still going on, so "Waiting for
+/// Shortcuts…" is never the only thing on screen.
+private struct FirstRunProgress: View {
+    let stages: [(String, AppModel.Stage)]
+    let saved: Bool
+    let openShortcuts: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(stages.enumerated()), id: \.offset) { _, s in
+                HStack(spacing: 10) {
+                    switch s.1 {
+                    case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .active: ProgressView().controlSize(.small)
+                    case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                    case .waiting: Image(systemName: "circle").foregroundStyle(.secondary)
+                    }
+                    Text(s.0).foregroundStyle(s.1 == .waiting ? .secondary : .primary)
+                }
+            }
+            if !saved {
+                Text("Shortcuts is still working, or waiting for you to tap **Always Allow**. Relay comes back by itself when it's done.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button("Back to Shortcuts", action: openShortcuts).buttonStyle(.bordered)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.gray.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
 
 private struct Primary: View {
     let title: String

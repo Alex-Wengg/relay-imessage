@@ -54,6 +54,11 @@ final class AppModel: ObservableObject {
     @Published var syncCallback = SyncCallback.none
     /// Setup's test text to yourself, once queued.
     @Published var setupTest: OutboxItem?
+    /// When Setup's Start was tapped, and when the shortcut last ran and was last handed a
+    /// date range to read: the first run's progress, step by step.
+    @Published var firstRunStartedAt: Date?
+    @Published var lastRunAt: Date?
+    @Published var lastWindowAt: Date?
     @Published var lastImportAt: Date?
     @Published var automationVerifiedAt: Date?
     @Published var notifications: UNAuthorizationStatus = .notDetermined
@@ -91,6 +96,7 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.activeSince = Date()
+                self?.reload()
                 self?.checkBackgroundTest()
             }
         }
@@ -103,6 +109,8 @@ final class AppModel: ObservableObject {
         lastPayload = (try? store.state("debug.lastPayload")) ?? ""
         lastRejected = (try? store.state("debug.lastRejected")) ?? ""
         lastImportAt = date("setup.lastImportAt")
+        lastRunAt = date("bridge.lastRunAt")
+        lastWindowAt = date("bridge.lastWindowAt")
         automationVerifiedAt = date("setup.automationVerifiedAt")
         hasKey = apiKey != nil
         shortcutProblem = ShortcutBridge.copiesProblem(store: store)
@@ -178,9 +186,36 @@ final class AppModel: ObservableObject {
     func startFirstRun(handle: String) {
         let h = handle.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         try? store.setState("owner.handle", h)
+        firstRunStartedAt = Date()
         setupTest = h.flatMap { try? ShortcutBridge.queueSetupTest(store: store, to: $0) }
         relayLog.notice("first run: test text \(self.setupTest == nil ? "skipped" : "queued", privacy: .public)")
         runShortcut()
+    }
+
+    /// The first run, since Start was tapped: the shortcut started, the test text went, the
+    /// messages were read and saved. Seen live: each step tells Relay as it happens.
+    enum Stage { case waiting, active, done, failed }
+    func firstRunStages() -> [(String, Stage)] {
+        guard let start = firstRunStartedAt?.addingTimeInterval(-2) else { return [] }
+        let ran = (lastRunAt ?? .distantPast) >= start
+        let reading = (lastWindowAt ?? .distantPast) >= start
+        let saved = (lastImportAt ?? .distantPast) >= start
+        var stages: [(String, Stage)] = [("Shortcuts started", ran ? .done : .active)]
+        switch setupTest?.status {
+        case .sent?: stages.append(("Test text sent to you", .done))
+        case .failed?: stages.append(("Test text not sent: \(setupTest?.error ?? "unknown error")", .failed))
+        case nil: break
+        default: stages.append(("Sending you a test text", ran ? .active : .waiting))
+        }
+        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Reading your messages",
+                       saved ? .done : reading ? .active : .waiting))
+        return stages
+    }
+
+    /// The first run saved messages, whether or not Shortcuts has come back yet.
+    var firstRunSaved: Bool {
+        guard let start = firstRunStartedAt?.addingTimeInterval(-2), let at = lastImportAt else { return false }
+        return at >= start
     }
 
     func openShortcutsApp() {
