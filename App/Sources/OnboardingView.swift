@@ -111,14 +111,12 @@ struct OnboardingView: View {
                     .font(.footnote).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Import chats from").font(.subheadline.weight(.semibold))
-                Picker("Import chats from", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
-                    ForEach(ShortcutBridge.ImportRange.allCases, id: \.self) { Text($0.shortLabel).tag($0) }
+                Text("Import your newest").font(.subheadline.weight(.semibold))
+                Picker("Import your newest", selection: Binding(get: { model.firstLimit }, set: { model.setFirstLimit($0) })) {
+                    ForEach(ShortcutBridge.firstLimits, id: \.self) { Text("\($0) texts").tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text(model.importRange == .week || model.importRange == .month
-                     ? "10 messages from each chat, kept on this iPhone."
-                     : "Your newest chats come in now; older ones fill in as Relay syncs. 10 messages from each chat, kept on this iPhone.")
+                Text("Relay keeps 10 from each chat, on this iPhone. 300 reaches more chats; 150 is quicker.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text("Shortcuts asks up to 4 times. Tap **Allow** or **Always Allow** each time; it asks only this once. The first three come right away. The last comes after Shortcuts reads your messages, which can take a while.")

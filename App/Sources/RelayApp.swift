@@ -69,7 +69,10 @@ final class AppModel: ObservableObject {
     @Published var notifications: UNAuthorizationStatus = .notDetermined
     @Published var hasKey = false
     /// How far back to import chats, and how far the import has got.
-    @Published var importRange = ShortcutBridge.ImportRange.month
+    /// How far Relay fills in older chats after setup; nil: only what setup read.
+    @Published var importRange: ShortcutBridge.ImportRange?
+    /// How many of the newest texts setup reads.
+    @Published var firstLimit = ShortcutBridge.firstLimit
     @Published var importStatus = ""
     /// Duplicate or numbered copies of the shortcut, as the shortcut last reported them.
     @Published var shortcutProblem: String?
@@ -141,7 +144,8 @@ final class AppModel: ObservableObject {
         automationVerifiedAt = date("setup.automationVerifiedAt")
         hasKey = apiKey != nil
         shortcutProblem = ShortcutBridge.copiesProblem(store: store)
-        importRange = ShortcutBridge.range(store: store)
+        importRange = ShortcutBridge.fillRange(store: store)
+        firstLimit = ShortcutBridge.firstLimit(store: store)
         importStatus = ShortcutBridge.importStatus(store: store)
         if let id = setupTest?.id { setupTest = try? store.outboxItem(id: id) }
         Task {
@@ -244,7 +248,7 @@ final class AppModel: ObservableObject {
         let stopped: Bool = switch syncCallback { case .failed, .cancelled: true; default: false }
         stages.append((saved ? "Messages read" : stopped ? "Reading stopped" : "Reading your messages (ask 3 of 4)",
                        saved ? .done : stopped ? .failed : reading ? .active : .waiting))
-        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Saving them to Relay (ask 4 of 4)",
+        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats\(importedBackTo.map { ", back to \($0)" } ?? "")" : "Saving them to Relay (ask 4 of 4)",
                        saved ? .done : .waiting))
         return stages
     }
@@ -366,9 +370,19 @@ final class AppModel: ObservableObject {
         relayLog.notice("reset everything")
     }
 
-    func setImportRange(_ r: ShortcutBridge.ImportRange) {
+    func setImportRange(_ r: ShortcutBridge.ImportRange?) {
         try? ShortcutBridge.setRange(r, store: store)
         reload()
+    }
+
+    func setFirstLimit(_ n: Int) {
+        try? ShortcutBridge.setFirstLimit(n, store: store)
+        reload()
+    }
+
+    /// "Dec 12": how far back the import reaches.
+    var importedBackTo: String? {
+        ShortcutBridge.importedBackTo(store: store)?.formatted(.dateTime.month(.abbreviated).day())
     }
 
     func saveKey(_ key: String) {
@@ -469,8 +483,11 @@ struct SetupView: View {
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
             }
             Section {
-                Picker("Import chats from", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
-                    ForEach(ShortcutBridge.ImportRange.allCases, id: \.self) { Text($0.label).tag($0) }
+                Picker("Fill in older chats", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
+                    Text("Off").tag(ShortcutBridge.ImportRange?.none)
+                    ForEach(ShortcutBridge.ImportRange.allCases.filter { $0 != .week }, id: \.self) {
+                        Text($0.label).tag(Optional($0))
+                    }
                 }
             } footer: {
                 Text(model.importStatus)

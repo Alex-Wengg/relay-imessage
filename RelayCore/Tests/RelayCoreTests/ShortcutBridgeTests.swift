@@ -96,8 +96,7 @@ final class ShortcutBridgeTests: XCTestCase {
     func run(_ msgs: [IncomingMessage], _ store: MessageStore) throws {
         let kept = try ShortcutBridge.messagesToKeep(msgs, store: store)
         try store.importMessages(kept, source: "t")
-        try ShortcutBridge.finishImport(store: store, read: msgs.count, oldest: msgs.map(\.date).min(),
-                                        newestPerChat: Dictionary(grouping: kept, by: \.conversationID).values.compactMap { $0.map(\.date).max() })
+        try ShortcutBridge.finishImport(store: store, read: msgs.count, oldest: msgs.map(\.date).min())
     }
 
     func testOnlyAWholeReadOfNewTextsCanRemoveAnything() throws {
@@ -158,16 +157,16 @@ final class ShortcutBridgeTests: XCTestCase {
         try run(batch(40, chats: 4, from: now, tag: "a"), store)
         XCTAssertNil(ShortcutBridge.olderBefore(store: store, now: now))
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new")
-        XCTAssertTrue(ShortcutBridge.importStatus(store: store, now: now).hasSuffix("all in, 10 messages per chat."))
+        XCTAssertTrue(ShortcutBridge.importStatus(store: store, now: now).contains("10 per chat"))
     }
 
-    func testSetupReadsChatByChat() throws {
+    func testSetupReadsTheNumberOfTextsChosen() throws {
         let store = try MessageStore.inMemory()
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store).limit, 300)
+        try ShortcutBridge.setFirstLimit(150, store: store)
         let w = try ShortcutBridge.nextWindow(store: store)
-        XCTAssertEqual(w.byChat, true)
-        XCTAssertTrue(ShortcutBridge.json(w).contains("\"byChat\":\"1\""), "the Shortcut lists chats, then reads each")
-        try run(batch(3, chats: 1, from: Date(), tag: "a"), store)
-        XCTAssertFalse(ShortcutBridge.json(try ShortcutBridge.nextWindow(store: store)).contains("\"byChat\":\"1\""), "later syncs read what's new")
+        XCTAssertEqual(w.limit, 150)
+        XCTAssertTrue(ShortcutBridge.json(w).contains("\"limit\":\"150\""))
     }
 
     func testATextReadTwiceIsKeptOnce() throws {
@@ -182,31 +181,35 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(Set(kept.map(\.guid)).count, 10, "the shared text takes one place, not two")
     }
 
-    func testAFullListOfChatsLeavesOlderOnesForLaterSyncs() throws {
+    func testFillingInOlderChatsIsOnlyOnRequest() throws {
         let store = try MessageStore.inMemory()
-        try ShortcutBridge.setRange(.year, store: store)
         let now = Date()
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "first")
-        // Setup listed as many chats as it may: there can be older ones past the last.
-        let firstRead = batch(ShortcutBridge.firstChats * 10, chats: ShortcutBridge.firstChats, from: now, tag: "f")
+        // A full first read: there's more before it, but nothing goes to get it.
+        let firstRead = batch(ShortcutBridge.firstLimit, chats: 5, from: now, tag: "f")
         try run(firstRead, store)
-        let edge = now.addingTimeInterval(Double(-(ShortcutBridge.firstChats - 1) * 60))
-        XCTAssertEqual(try XCTUnwrap(ShortcutBridge.olderBefore(store: store, now: now)).timeIntervalSince1970,
-                       edge.timeIntervalSince1970, accuracy: 0.01, "older chats are read from the last chat listed")
+        let oldestFirst = try XCTUnwrap(firstRead.map(\.date).min())
+        XCTAssertEqual(try XCTUnwrap(ShortcutBridge.importedBackTo(store: store)).timeIntervalSince1970,
+                       oldestFirst.timeIntervalSince1970, accuracy: 0.01)
+        XCTAssertNil(ShortcutBridge.olderBefore(store: store, now: now))
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new")
+        try run([], store)
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new", "no batches unless asked")
+        XCTAssertTrue(ShortcutBridge.importStatus(store: store, now: now).hasPrefix("Your newest texts back to "))
 
-        // Next run: older, from there back to a year ago.
+        // Asked for a year in Setup: older batches, reaching back from where setup stopped.
+        try ShortcutBridge.setRange(.year, store: store)
         let older = try ShortcutBridge.nextWindow(store: store, now: now)
         XCTAssertEqual(older.kind, "older")
-        XCTAssertEqual(older.end.timeIntervalSince1970, edge.addingTimeInterval(1).timeIntervalSince1970, accuracy: 0.01)
+        XCTAssertEqual(older.end.timeIntervalSince1970, oldestFirst.addingTimeInterval(1).timeIntervalSince1970, accuracy: 0.01)
         XCTAssertEqual(older.start.timeIntervalSince1970, now.addingTimeInterval(-365 * 86_400).timeIntervalSince1970, accuracy: 1)
-        // A full batch: three chats Relay hasn't seen get their newest ten.
-        let olderRead = batch(ShortcutBridge.olderLimit, chats: 3, from: edge.addingTimeInterval(-60), tag: "o").map {
+        let olderRead = batch(ShortcutBridge.olderLimit, chats: 3, from: oldestFirst.addingTimeInterval(-60), tag: "o").map {
             var m = $0; m.conversationID = "old" + m.conversationID; return m }
         try run(olderRead, store)
         for i in 0..<3 { XCTAssertEqual(try store.conversation(id: "oldc\(i)")?.messageCount, 10) }
         XCTAssertNotNil(ShortcutBridge.olderBefore(store: store, now: now), "full batch: more to read")
 
-        // They alternate: new texts, then older again, until a short batch ends it.
+        // They alternate with new texts until a short batch ends it.
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new")
         try run([], store)
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "older")
@@ -227,14 +230,6 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "older")
         try ShortcutBridge.setRange(.week, store: store)
         XCTAssertNil(ShortcutBridge.olderBefore(store: store, now: now), "setup already covered 30 days")
-    }
-
-    func testAWeekReadsOnlyAWeekAtSetup() throws {
-        let store = try MessageStore.inMemory()
-        try ShortcutBridge.setRange(.week, store: store)
-        let now = Date()
-        let w = try ShortcutBridge.nextWindow(store: store, now: now)
-        XCTAssertEqual(w.start.timeIntervalSince1970, now.addingTimeInterval(-7 * 86_400).timeIntervalSince1970, accuracy: 1)
     }
 
     func testSetupTestTextGoesToYourNumberOnly() throws {
