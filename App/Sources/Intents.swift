@@ -53,8 +53,8 @@ struct ImportMessagesIntent: AppIntent {
         await AutomationTest.noteRun(store: store)
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         // Your own chat isn't one to reply to: setup's test text lands there.
-        let owner = ((try? store.state("owner.handle")) ?? nil) ?? ""
-        let own = Set(((try? store.conversations()) ?? []).filter { $0.isOwnChat(ownerHandle: owner) }.map(\.name))
+        let ownerHandle = ((try? store.state("owner.handle")) ?? nil) ?? ""
+        let own = Set(((try? store.conversations()) ?? []).filter { $0.isOwnChat(ownerHandle: ownerHandle) }.map(\.name))
         let justIn = result.justIn.filter { !own.contains($0) }
         if !justIn.isEmpty {
             let newest = parsed.messages.filter { !$0.isFromMe }.map(\.date).max() ?? Date()
