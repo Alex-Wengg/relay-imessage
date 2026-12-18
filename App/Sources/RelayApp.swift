@@ -87,11 +87,20 @@ final class AppModel: ObservableObject {
         var isWaiting: Bool { if case .waiting = self { true } else { false } }
     }
     @Published var backgroundTest = BackgroundTest.idle
+    /// Relay went to the background while the test waited. A system alert (the
+    /// notifications prompt on the first Test) or Control Center only makes it inactive,
+    /// and coming back from those isn't the user coming back.
+    private var leftDuringTest = false
 
     init() {
         reload()
         NotificationCenter.default.addObserver(forName: .relayStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                if case .waiting = self?.backgroundTest { self?.leftDuringTest = true }
+            }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
@@ -257,6 +266,7 @@ final class AppModel: ObservableObject {
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(
                 identifier: "relay-test-background", content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
+            leftDuringTest = false
             backgroundTest = .waiting(fireAt)
             relayLog.notice("automation test (background): notification scheduled")
         }
@@ -266,7 +276,7 @@ final class AppModel: ObservableObject {
     /// fired? Coming back starts the "Relay is opened" automation too, so only runs that
     /// finished more than a second before Relay came back count.
     func checkBackgroundTest() {
-        guard case .waiting(let fireAt) = backgroundTest else { return }
+        guard case .waiting(let fireAt) = backgroundTest, leftDuringTest else { return }
         let center = UNUserNotificationCenter.current()
         if Date() < fireAt.addingTimeInterval(2) {
             center.removePendingNotificationRequests(withIdentifiers: ["relay-test-background"])
