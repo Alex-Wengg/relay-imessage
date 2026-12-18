@@ -14,6 +14,14 @@ import UserNotifications
 final class NotificationSender: MessageSender {
     static func notificationID(_ outboxID: String) -> String { "send-\(outboxID)" }
 
+    /// When Relay last went to Shortcuts to send. Coming back from that isn't the user
+    /// opening Relay, so it doesn't start a deeper recheck.
+    @MainActor static var hopAt: Date?
+    @MainActor static func backFromSend() -> Bool {
+        defer { hopAt = nil }
+        return hopAt.map { Date().timeIntervalSince($0) < 120 } ?? false
+    }
+
     func send(_ item: OutboxItem) async throws -> String? {
         let onScreen = await MainActor.run { UIApplication.shared.applicationState == .active }
         if onScreen {
@@ -22,7 +30,7 @@ final class NotificationSender: MessageSender {
             c.queryItems = [URLQueryItem(name: "name", value: AppModel.shortcutName),
                             URLQueryItem(name: "x-success", value: "relay://ran"),
                             URLQueryItem(name: "x-error", value: "relay://ran-failed?id=\(item.id)")]
-            if let url = c.url { await MainActor.run { UIApplication.shared.open(url) } }
+            if let url = c.url { await MainActor.run { Self.hopAt = Date(); UIApplication.shared.open(url) } }
             relayLog.notice("send: Relay on screen, running the shortcut directly: \(item.id, privacy: .public)")
             do {
                 let guid = try await ShortcutBridge.waitForSend(store: AppStore.shared, id: item.id, timeout: 30)

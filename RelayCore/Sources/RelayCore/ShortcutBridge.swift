@@ -89,6 +89,9 @@ public enum ShortcutBridge {
         /// Another run's window was still open: two runs at once share one saved window, so
         /// neither can tell which read it's holding.
         public var overlapped: Bool?
+        /// A recheck reads further back than what's new: texts before this are only compared
+        /// with what Relay has, never added.
+        public var newFrom: Date?
     }
 
     /// Setup reads this many of the newest messages and keeps this many per chat: Ben's
@@ -110,6 +113,15 @@ public enum ShortcutBridge {
     /// Each sync of new texts also reads the last half hour again, so a text unsent (iMessage
     /// allows 2 minutes) or edited (15 minutes) after Relay stored it is caught.
     static let recheck: TimeInterval = 30 * 60
+    /// Opening Relay rechecks further back, for a text deleted or edited a while ago: the
+    /// newest this many texts in the import range. Background syncs stay quick.
+    public static let deepLimit = 150
+    static let openedKey = "app.openedAt", deepKey = "sync.deepAt"
+
+    /// Relay came on screen (not back from its own send): the next sync rechecks further back.
+    public static func noteOpened(store: MessageStore, now: Date = Date()) throws {
+        try store.setState(openedKey, iso(now))
+    }
 
     // MARK: How far back
 
@@ -186,9 +198,17 @@ public enum ShortcutBridge {
                 window = Window(kind: "older", start: range(store: store).start(now: now), end: before.addingTimeInterval(1),
                                 limit: olderLimit, perChat: firstPerChat, chats: olderChats)
             } else {
-                window = Window(kind: "new", start: min(cursor.addingTimeInterval(-overlap), now.addingTimeInterval(-recheck)),
-                                end: now.addingTimeInterval(3600), limit: newLimit, perChat: nil, chats: newChats,
-                                madeAt: now, overlapped: open)
+                let recent = min(cursor.addingTimeInterval(-overlap), now.addingTimeInterval(-recheck))
+                let opened = ((try? store.state(openedKey)) ?? nil).flatMap(parseISO)
+                let deepAt = ((try? store.state(deepKey)) ?? nil).flatMap(parseISO)
+                if let opened, opened > deepAt ?? .distantPast {
+                    try store.setState(deepKey, iso(now))
+                    window = Window(kind: "new", start: min(recent, range(store: store).start(now: now)), end: now.addingTimeInterval(3600),
+                                    limit: deepLimit, perChat: nil, chats: newChats, madeAt: now, overlapped: open, newFrom: recent)
+                } else {
+                    window = Window(kind: "new", start: recent, end: now.addingTimeInterval(3600), limit: newLimit, perChat: nil,
+                                    chats: newChats, madeAt: now, overlapped: open)
+                }
             }
         } else {
             let r = range(store: store)
@@ -236,17 +256,28 @@ public enum ShortcutBridge {
 
     /// The stretch of time a sync read completely, where a stored text that didn't come back
     /// was unsent or deleted in Messages. Only a sync of new texts qualifies, run on its own,
-    /// that read fewer than its limit, nothing unreadable, and only dates inside its window.
-    /// The window's first minute is left out (its edge), and so is anything after it was
-    /// handed out. A wrong removal mends itself at the next sync within the half hour,
-    /// which reads it again.
-    /// Nil means remove nothing.
+    /// with nothing unreadable and only dates inside its window. Find Messages reads newest
+    /// first, so a read that hit its limit is whole back to its oldest text; a shorter one,
+    /// to the window's start, less a minute for its edge. Anything after the window was
+    /// handed out is left alone. A wrong removal mends itself at the next sync that reads
+    /// that time again. Nil means remove nothing.
     public static func removalRange(store: MessageStore, read: Int, rejected: Int, dates: [Date]) throws -> ClosedRange<Date>? {
         guard let w = try load(Window.self, "sync.window", store), w.kind == "new", let madeAt = w.madeAt,
-              w.overlapped != true, read < w.limit, rejected == 0,
+              w.overlapped != true, rejected == 0,
               dates.allSatisfy({ $0 >= w.start.addingTimeInterval(-2) && $0 <= w.end }) else { return nil }
-        let from = w.start.addingTimeInterval(60)
+        let from: Date
+        if read >= w.limit {
+            guard let oldest = dates.min() else { return nil }
+            from = oldest.addingTimeInterval(0.001)
+        } else {
+            from = w.start.addingTimeInterval(60)
+        }
         return from < madeAt ? from...madeAt : nil
+    }
+
+    /// Texts older than this were read only to check what Relay has (see Window.newFrom).
+    public static func checkOnlyBefore(store: MessageStore) throws -> Date? {
+        try load(Window.self, "sync.window", store)?.newFrom
     }
 
     /// The window has been used. `read` is how many messages the Shortcut read and

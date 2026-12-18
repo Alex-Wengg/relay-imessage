@@ -152,6 +152,20 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(try store.messages(conversationID: "chat-1").count, 1)
     }
 
+    func testARecheckOnlyComparesOlderTexts() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "dinner at marcos", at: 100), msg("b", "deleted later", at: 200),
+                                  msg("c", "hey", at: 2_000)], source: "sync")
+        let r = try store.importMessages([msg("a2", "dinner at luigis", at: 100), msg("old", "never imported", at: 150),
+                                          msg("c", "hey", at: 2_000), msg("d", "new one", at: 2_100)],
+                                         source: "sync", removeMissingIn: Date(timeIntervalSince1970: 50)...Date(timeIntervalSince1970: 2_200),
+                                         checkOnlyBefore: Date(timeIntervalSince1970: 1_000))
+        XCTAssertEqual(r.edited, 1)
+        XCTAssertEqual(r.removed, 1)
+        XCTAssertEqual(r.inserted, 1, "only the new text is added")
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["dinner at luigis", "hey", "new one"])
+    }
+
     func testSavingAContactKeepsOneChat() throws {
         let store = try MessageStore.inMemory()
         let email = "friend@example.com"

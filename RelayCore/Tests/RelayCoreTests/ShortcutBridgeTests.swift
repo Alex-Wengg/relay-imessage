@@ -111,7 +111,10 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(range.lowerBound, w.start.addingTimeInterval(60))
         XCTAssertEqual(range.upperBound, now)
         XCTAssertNotNil(try ShortcutBridge.removalRange(store: store, read: 0, rejected: 0, dates: []), "everything in it was unsent")
-        XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: w.limit, rejected: 0, dates: [now]), "a full read may have stopped short")
+        let full = try XCTUnwrap(try ShortcutBridge.removalRange(store: store, read: w.limit, rejected: 0,
+                                                                 dates: [now, now.addingTimeInterval(-600)]))
+        XCTAssertEqual(full.lowerBound.timeIntervalSince1970, now.addingTimeInterval(-600).timeIntervalSince1970 + 0.001, accuracy: 0.0001,
+                       "a read that hit its limit is whole only back to its oldest text")
         XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 1, dates: [now]), "one it couldn't read")
         XCTAssertNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [w.start.addingTimeInterval(-86_400)]),
                      "dates from another window")
@@ -121,6 +124,25 @@ final class ShortcutBridgeTests: XCTestCase {
         try ShortcutBridge.finishImport(store: store)
         _ = try ShortcutBridge.nextWindow(store: store, now: now)
         XCTAssertNotNil(try ShortcutBridge.removalRange(store: store, read: 3, rejected: 0, dates: [now]), "on its own again")
+    }
+
+    func testOpeningRelayRechecksFurtherBack() throws {
+        let store = try MessageStore.inMemory()
+        let now = Date()
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        try run(batch(5, chats: 1, from: now, tag: "a"), store)
+        XCTAssertNil(try ShortcutBridge.nextWindow(store: store, now: now).newFrom, "a background sync reads the last half hour")
+        try ShortcutBridge.finishImport(store: store)
+
+        try ShortcutBridge.noteOpened(store: store, now: now)
+        let deep = try ShortcutBridge.nextWindow(store: store, now: now.addingTimeInterval(1))
+        XCTAssertEqual(deep.kind, "new")
+        XCTAssertEqual(deep.limit, ShortcutBridge.deepLimit)
+        XCTAssertEqual(deep.start, ShortcutBridge.ImportRange.month.start(now: now.addingTimeInterval(1)))
+        XCTAssertEqual(try ShortcutBridge.checkOnlyBefore(store: store), deep.newFrom, "older texts are only compared")
+        XCTAssertEqual(deep.newFrom!.timeIntervalSince1970, now.addingTimeInterval(1 - ShortcutBridge.recheck).timeIntervalSince1970, accuracy: 1)
+        try ShortcutBridge.finishImport(store: store)
+        XCTAssertNil(try ShortcutBridge.nextWindow(store: store, now: now.addingTimeInterval(2)).newFrom, "once per opening")
     }
 
     func testThirtyDaysIsCoveredBySetupWhenTheFirstReadIsShort() throws {

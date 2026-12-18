@@ -82,8 +82,9 @@ public final class MessageStore: @unchecked Sendable {
     @discardableResult
     /// `removeMissingIn`: a stretch of time this batch read completely (ShortcutBridge.removalRange).
     /// A stored text in it that didn't come back was unsent or deleted in Messages, and goes.
+    /// `checkOnlyBefore`: older texts were read to check stored ones; they're never added.
     public func importMessages(_ incoming: [IncomingMessage], rejected: Int = 0, source: String,
-                               removeMissingIn: ClosedRange<Date>? = nil) throws -> ImportResult {
+                               removeMissingIn: ClosedRange<Date>? = nil, checkOnlyBefore: Date? = nil) throws -> ImportResult {
         try queue.sync {
             var result = ImportResult()
             result.received = incoming.count + rejected
@@ -101,8 +102,11 @@ public final class MessageStore: @unchecked Sendable {
                 for var m in incoming.sorted(by: { $0.date < $1.date }) {
                     if let same = try sameChat(as: m) { m.conversationID = same }
                     present.insert(Self.moment(m.conversationID, m.isFromMe, m.date.timeIntervalSince1970))
-                    try upsertConversation(m, now: now)
-                    touched.insert(m.conversationID)
+                    let checkOnly = checkOnlyBefore.map { m.date < $0 } ?? false
+                    if !checkOnly {
+                        try upsertConversation(m, now: now)
+                        touched.insert(m.conversationID)
+                    }
                     if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(m.guid)]).isEmpty == false {
                         result.duplicates += 1
                         continue
@@ -128,6 +132,7 @@ public final class MessageStore: @unchecked Sendable {
                         changed.insert(m.conversationID)
                         continue
                     }
+                    if checkOnly { continue }
                     // Nothing to read (a photo, a sticker, an unsent text): nothing to keep.
                     if m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
                     if m.isFromMe, try reconcileSent(m) {

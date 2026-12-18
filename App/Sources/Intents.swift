@@ -37,7 +37,8 @@ struct ImportMessagesIntent: AppIntent {
         let keep = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
         let complete = try ShortcutBridge.removalRange(store: store, read: parsed.messages.count + parsed.rejected.count,
                                                        rejected: parsed.rejected.count, dates: parsed.messages.map(\.date))
-        let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source, removeMissingIn: complete)
+        let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source, removeMissingIn: complete,
+                                              checkOnlyBefore: try ShortcutBridge.checkOnlyBefore(store: store))
         let keys = items.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .map { $0.keys.sorted().joined(separator: ",") } ?? "(not JSON)"
         let mine = keep.filter(\.isFromMe).count
@@ -78,7 +79,7 @@ struct GetSyncWindowIntent: AppIntent {
         let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
         try? AppStore.shared.setState("bridge.lastWindowAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
-        relayLog.notice("sync window: \(window.kind, privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
+        relayLog.notice("sync window: \(window.kind, privacy: .public)\(window.newFrom == nil ? "" : " recheck", privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
         return .result(value: ShortcutBridge.json(window))
     }
 }

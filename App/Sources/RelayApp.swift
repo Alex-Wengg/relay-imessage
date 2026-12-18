@@ -91,6 +91,9 @@ final class AppModel: ObservableObject {
     /// notifications prompt on the first Test) or Control Center only makes it inactive,
     /// and coming back from those isn't the user coming back.
     private var leftDuringTest = false
+    /// Relay was in the background (or not running) since it was last on screen: becoming
+    /// active then is the user opening it, not an alert closing.
+    private var wasAway = true
 
     init() {
         reload()
@@ -100,11 +103,16 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 if case .waiting = self?.backgroundTest { self?.leftDuringTest = true }
+                self?.wasAway = true
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.activeSince = Date()
+                if let self, self.wasAway {
+                    self.wasAway = false
+                    if !NotificationSender.backFromSend() { try? ShortcutBridge.noteOpened(store: self.store) }
+                }
                 self?.reload()
                 self?.checkBackgroundTest()
             }
