@@ -226,9 +226,12 @@ final class AppModel: ObservableObject {
         case .sent?: stages.append(("Test text sent to you", .done))
         case .failed?: stages.append(("Test text not sent: \(setupTest?.error ?? "unknown error")", .failed))
         case nil: break
-        default: stages.append(("Sending you a test text", ran ? .active : .waiting))
+        default: stages.append(("Sending you a test text (ask 1 of 3)", ran ? .active : .waiting))
         }
-        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Reading your messages",
+        // Shortcuts asks 2 of 3 as it starts reading, and 3 of 3 only once the reading is
+        // done: the long quiet stretch is between them.
+        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats"
+                       : reading ? "Reading your messages. Ask 3 of 3 comes when it's done." : "Reading your messages (asks 2 and 3 of 3)",
                        saved ? .done : reading ? .active : .waiting))
         return stages
     }

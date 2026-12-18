@@ -121,7 +121,7 @@ struct OnboardingView: View {
                      : "Your newest chats come in now; older ones fill in as Relay syncs. 10 messages from each chat, kept on this iPhone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Shortcuts asks up to three times: to send a text, to share Relay's dates with Messages, and to share your messages with Relay. Tap **Always Allow** each time; it asks only this once.")
+            Text("Shortcuts asks up to 3 times. Tap **Always Allow** each time; it asks only this once. The first two come right away. The third comes after Shortcuts reads your messages, which can take a while.")
             PromptPreview()
             if model.syncCallback != .success, !model.firstRunStages().isEmpty {
                 FirstRunProgress(stages: model.firstRunStages(), saved: model.firstRunSaved) { model.openShortcutsApp() }
