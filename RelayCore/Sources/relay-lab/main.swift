@@ -81,6 +81,19 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
 let args = CommandLine.arguments
 func value(after flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
+// `--identify-eval [repeats] [out.tsv]`: the three ways of picking the chat, compared.
+if let i = args.firstIndex(of: "--identify-eval") {
+    let repeats = args.dropFirst(i + 1).first.flatMap { Int($0) } ?? 3
+    let out = args.dropFirst(i + 2).first.flatMap { $0.hasSuffix(".tsv") ? $0 : nil }
+    DispatchQueue.main.async {
+        Task { @MainActor in
+            await identifyEval(repeats: repeats, out: out)
+            exit(0)
+        }
+    }
+    dispatchMain()
+}
+
 if let out = value(after: "--snapshot") {
     // AppKit's own run loop, so the main actor's work runs on the main thread.
     DispatchQueue.main.async {

@@ -1,11 +1,22 @@
 import Foundation
 
 public struct AgentConfig: Sendable {
+    /// Who works out which chat a request means, when the user didn't pick one.
+    public enum Identify: String, Sendable, CaseIterable {
+        /// The phone's matcher decides when it's confident; the model searches otherwise.
+        case matcher
+        /// The model decides every time, from the matcher's top 3 with why each matched.
+        case candidates
+        /// The model searches from scratch with its tools.
+        case search
+    }
     public var maxModelCalls = 4
     public var historyCount = 15
-    public init(maxModelCalls: Int = 4, historyCount: Int = 15) {
+    public var identify = Identify.matcher
+    public init(maxModelCalls: Int = 4, historyCount: Int = 15, identify: Identify = .matcher) {
         self.maxModelCalls = maxModelCalls
         self.historyCount = historyCount
+        self.identify = identify
     }
 }
 
@@ -167,22 +178,29 @@ public final class Agent {
         var result = AgentResult(outcome: .failed, text: "")
 
         // 1. Resolve the conversation on the device.
+        let identify = chat == nil ? config.identify : .matcher
         let routing = chat.map { c in
             Routing(resolution: Resolver.Resolution(candidates: [Resolver.Candidate(conversation: c, score: Resolver.confidentScore,
                                                                                     reasons: ["the chat the user has open"])],
                                                     confident: true))
-        } ?? route(request)
+        } ?? (identify == .search ? Routing(resolution: Resolver.Resolution(candidates: [], confident: false)) : route(request))
         let resolution = routing.resolution, latest = routing.latest, picked = routing.picked, guessed = routing.guessed
         result.timings.resolveMs = Date().timeIntervalSince(start) * 1000
-        result.resolvedConfidently = resolution.confident && !guessed
-        let resolved = resolution.confident ? resolution.top?.conversation : nil
-        result.conversation = resolved
         let kind = Resolver.kind(request)
         result.kind = kind
+        if identify == .matcher {
+            result.resolvedConfidently = resolution.confident && !guessed
+            result.conversation = resolution.confident ? resolution.top?.conversation : nil
+        }
 
         // 2. One fresh prompt with everything the model needs: the chat's own texts carry the voice.
-        var messages: [ChatMessage] = [.system(Self.systemPrompt),
-                                       .user(prompt(request: request, resolution: resolution, kind: kind, latest: latest, picked: picked))]
+        let userPrompt: String
+        switch identify {
+        case .matcher: userPrompt = prompt(request: request, resolution: resolution, kind: kind, latest: latest, picked: picked)
+        case .candidates: userPrompt = candidatesPrompt(request: request, routing: routing, kind: kind)
+        case .search: userPrompt = searchPrompt(request: request, kind: kind)
+        }
+        var messages: [ChatMessage] = [.system(Self.systemPrompt), .user(userPrompt)]
 
         // 3. At most a few model calls; usually one.
         for _ in 0..<config.maxModelCalls {
@@ -335,6 +353,72 @@ public final class Agent {
             }
         }
         return out
+    }
+
+    /// For `.candidates`: the matcher's best 3, each with why it matched, the first with its
+    /// recent messages. The model decides which one the request means, or searches.
+    func candidatesPrompt(request: String, routing: Routing, kind: RequestKind) -> String {
+        var out = header(request)
+        var list: [Resolver.Candidate] = []
+        if routing.resolution.confident, let top = routing.resolution.top { list.append(top) }
+        let resolver = Resolver(conversations: (try? store.conversations(limit: 1000)) ?? [], aliases: (try? store.aliases()) ?? [:])
+        for c in resolver.resolve(request, limit: 5).candidates where !list.contains(where: { $0.conversation.id == c.conversation.id }) {
+            list.append(c)
+        }
+        list = Array(list.prefix(3))
+        if list.isEmpty {
+            out += "No conversation matched on this phone by name. Use search_conversations (it also searches the messages' words), or ask who it's for.\n"
+        } else {
+            out += "Conversations that may be the one, matched on this phone by name, nickname, relationship, group or typo, best first:\n"
+            for (i, c) in list.enumerated() {
+                out += "\(i + 1). id \"\(c.conversation.id)\"; \(describe(c.conversation)); matched: \(c.reason)\n"
+                let n = i == 0 ? config.historyCount : 3
+                let recent = (try? store.messages(conversationID: c.conversation.id, limit: n)) ?? []
+                out += i == 0 ? "   Recent messages, oldest first:\n" : "   Latest messages:\n"
+                out += recent.isEmpty ? "   (none stored)\n" : recent.map { "   " + line($0) }.joined(separator: "\n") + "\n"
+            }
+            if routing.latest {
+                out += "The request names no one, so 1 is the chat with the newest text to the user, the one they just saw.\n"
+            }
+            if let picked = routing.picked { out += "About 1: " + picked + "\n" }
+            out += "\nDecide which conversation the request means: the order above is the phone's guess, not a decision. "
+                + "If one fits, use it (read_conversation first if you need more of its messages). If none fits, call "
+                + "search_conversations. If you can't tell which one the user means, ask one short question.\n"
+        }
+        out += "\n" + generic(kind)
+        return out
+    }
+
+    /// For `.search`: only the request; the model finds the chat with its tools.
+    func searchPrompt(request: String, kind: RequestKind) -> String {
+        var out = header(request)
+        if let newest = (try? store.latestIncoming(limit: 1))?.first, let c = try? store.conversation(id: newest.conversationID) {
+            out += "The newest text to the user came in: id \"\(c.id)\" (\(c.name)).\n"
+        }
+        out += "Find the conversation the request means with search_conversations (names, nicknames, relationships, "
+            + "groups, words in the messages). Read it with read_conversation before writing, so the text fits how the "
+            + "user writes there. If you can't tell which one the user means, ask one short question.\n\n"
+        out += generic(kind)
+        return out
+    }
+
+    private func header(_ request: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE MMM d, h:mm a"
+        return "Request: \"\(request)\"\nNow: \(f.string(from: now()))\n\n"
+    }
+
+    /// What to do once the chat is known, for prompts where the model picks it.
+    private func generic(_ kind: RequestKind) -> String {
+        switch kind {
+        case .question:
+            return "The request is a question about a chat: answer it in one or two short sentences, as plain text. Don't send anything."
+        case .start:
+            return "This is a new text the user is starting, not a reply: send what the request says. Don't answer older texts in the chat unless the request asks to. Call send_message with the chat's id and the exact text."
+        case .reply:
+            return "This is a reply: answer their newest text in that chat. Call send_message with the chat's id and the exact text."
+        }
     }
 
     /// The chat with the newest text to the user.
