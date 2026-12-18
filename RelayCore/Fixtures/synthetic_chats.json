@@ -72,22 +72,6 @@
       ]
     },
     {
-      "id": "brunch",
-      "name": "Brunch club",
-      "is_group": true,
-      "participants": [{ "name": "Maya" }, { "name": "Chris" }, { "name": "Ana" }],
-      "messages": [
-        { "from": "Maya", "text": "brunch sunday??", "minutes_ago": 1600 },
-        { "from": "Chris", "text": "im in", "minutes_ago": 1590 },
-        { "from": "me", "text": "yea down", "minutes_ago": 1585 },
-        { "from": "Ana", "text": "where tho", "minutes_ago": 1580 },
-        { "from": "me", "text": "that place on queen? the pancakes were elite", "minutes_ago": 1575 },
-        { "from": "Maya", "text": "omg yes", "minutes_ago": 1570 },
-        { "from": "Chris", "text": "11 or 12", "minutes_ago": 200 },
-        { "from": "me", "text": "12 pls im not waking up early 😂", "minutes_ago": 195 }
-      ]
-    },
-    {
       "id": "samlee",
       "name": "Sam Lee",
       "is_group": false,

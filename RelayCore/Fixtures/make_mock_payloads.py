@@ -49,7 +49,6 @@ waiting = {
     "Mom": ("Mom", "She'll be so happy. Don't forget!", 40),
     "Work crew": ("Priya Shah", "ok moved it. can someone take notes tmrw?", 50),
     "Dana Whitfield": ("Dana Whitfield", "Hi Alex, quick heads up, the hiring manager would like to join. Could we push it to 3 PM ET?", 100),
-    "Brunch club": ("Maya", "fine 12 it is. who's booking?", 190),
     "Sam Ortiz": ("Sam Ortiz", "bet. bring ur shoes this time", 285),
 }
 for c in chats:
@@ -97,9 +96,6 @@ chats += [
         {"from": "Daniel Price", "text": "Will do. Could you send the updated timeline by Friday?", "minutes_ago": 2000},
         {"from": me, "text": "For sure , I'll have it to you by Friday", "minutes_ago": 1995},
         {"from": "Daniel Price", "text": "Can you hop on a quick call right now? Have a question about the timeline.", "minutes_ago": 45}]},
-    # A property manager's first text, none of yours.
-    {"name": "Grace Lin", "members": [person("Grace Lin", "+15550100161")], "messages": [
-        {"from": "Grace Lin", "text": "Hi Alex, this is Grace from Parkview Property Management. We need to schedule your unit's annual inspection. Would Tuesday between 10 AM and 12 PM work?", "minutes_ago": 150}]},
     # A contractor from a number not in Contacts, none of yours.
     {"name": "+1 (905) 555-0163", "members": [person("No Name", "+19055550163")], "messages": [
         {"from": "+1 (905) 555-0163", "text": "Hi, this is Dave from Brightline Plumbing confirming your appointment tomorrow at 9 AM. Please reply to confirm.", "minutes_ago": 130}]},
@@ -110,28 +106,6 @@ chats += [
         {"from": "+1 (613) 555-0118", "text": "u still holding nvda", "minutes_ago": 300},
         {"from": me, "text": "ya barely lol", "minutes_ago": 295},
         {"from": "+1 (613) 555-0118", "text": "sold everything, all in on VOO now 😤", "minutes_ago": 65}]},
-    # A friend saved with a handle-style name, sharing a last name with tom Chen: "text
-    # chen" could be either.
-    {"name": "j.chen", "members": [person("j.chen", "+15550100171")], "messages": [
-        {"from": "j.chen", "text": "saw ur post, demos like that are blowing up on X rn", "minutes_ago": 500},
-        {"from": me, "text": "lol its just a side project", "minutes_ago": 490},
-        {"from": "j.chen", "text": "fr u should post more of it", "minutes_ago": 420}]},
-    # Family saved with a lowercase first name; his reply has a stray backslash.
-    {"name": "tom Chen", "members": [person("tom Chen", "+15550100181")], "messages": [
-        {"from": me, "text": "u want anything from costco?", "minutes_ago": 1510},
-        {"from": "tom Chen", "text": "no\\", "minutes_ago": 1500}]},
-    # Someone not in Contacts, in the middle of a thread.
-    {"name": "+1 (647) 555-0193", "members": [person("No Name", "+16475550193")], "messages": [
-        {"from": me, "text": "did they say if the move is this weekend?", "minutes_ago": 700},
-        {"from": "+1 (647) 555-0193", "text": "idk if they ask me", "minutes_ago": 600}]},
-    # A dental office's reminder, none of your texts.
-    {"name": "Lakeshore Dental", "members": [person("Lakeshore Dental", "+15550100191")], "messages": [
-        {"from": "Lakeshore Dental", "text": "Hi Alex, this is a reminder of your cleaning on Thursday at 11 AM. Please reply if you need to reschedule.", "minutes_ago": 900}]},
-    # A hiring manager after the recruiter's intro.
-    {"name": "Sophia Martin", "members": [person("Sophia Martin", "+15550100201")], "messages": [
-        {"from": "Sophia Martin", "text": "Hi Alex, Sophia here, I'm the hiring manager for the platform role. Great to e-meet you!", "minutes_ago": 2900},
-        {"from": me, "text": "Great to meet you too , looking forward to chatting", "minutes_ago": 2880},
-        {"from": "Sophia Martin", "text": "Looking forward to Thursday. Is there anything you'd like me to send ahead of time?", "minutes_ago": 240}]},
     # A coworker one on one, also in Work crew: "tell dan…" could be either. Somewhere
     # between casual and formal.
     {"name": "Dan Kim", "members": [person("Dan Kim", "+15550190021")], "messages": [
