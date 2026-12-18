@@ -130,7 +130,7 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "8"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "9"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
@@ -258,6 +258,12 @@ combined = uid()
 add("is.workflow.actions.text.combine", UUID=combined, text=attachment(out(results, "Repeat Results")),
     WFTextSeparator="New Lines")
 relay("ImportMessagesIntent", messages=attachment(out(combined, "Combined Text")), source=text("shortcut"))
+# End on nothing. When Relay runs this shortcut (a send while Relay is on screen, or
+# Setup), Shortcuts hands the last action's result back to Relay through x-success, and
+# asks first: that result is built from messages and contacts, so the prompt read "share
+# 176 messages and 8 people with Relay" on a later run. Relay never reads it.
+comment("Done. This shortcut returns nothing, so nothing goes back to Relay when it finishes.")
+add("is.workflow.actions.nothing", UUID=uid())
 
 shortcut = {
     "WFWorkflowActions": actions,
