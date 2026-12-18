@@ -413,7 +413,15 @@ struct SetupView: View {
                 Text(model.importStatus)
             }
             Section {
-                Button("Run setup again") { model.onboarded = false }
+                Toggle("Sample chats", isOn: Binding(get: { model.hasSamples },
+                                                     set: { $0 ? model.addSamples() : model.removeSamples() }))
+                    .disabled(model.ownerHandle.isEmpty)
+            } footer: {
+                Text(model.ownerHandle.isEmpty
+                     ? "Finish setup first: sample chats text your own number."
+                     : "18 made-up chats for demos, listed with your real ones: formal (Daniel Price, Morgan Ellis) and casual (Jordan Reyes, José). Every member is you, so a text Relay sends to one comes to your own number.")
+            }
+            Section {
                 NavigationLink("Diagnostics") { DiagnosticsView() }
             }
         }
@@ -471,19 +479,6 @@ struct DiagnosticsView: View {
             }
             if !model.lastCallback.isEmpty {
                 Section("Last callback") { Text(model.lastCallback).font(.caption.monospaced()) }
-            }
-            Section {
-                if model.hasSamples {
-                    Button("Remove sample chats", role: .destructive) { model.removeSamples() }
-                } else {
-                    Button("Add sample chats") { model.addSamples() }.disabled(model.ownerHandle.isEmpty)
-                }
-            } header: {
-                Text("Sample chats")
-            } footer: {
-                Text(model.ownerHandle.isEmpty
-                     ? "Finish setup first: sample chats text your own number."
-                     : "18 made-up chats to try Relay on. Every member is you, so a text Relay sends to one comes to your own number. While they're in, Relay lists only them.")
             }
         }
         .navigationTitle("Diagnostics")

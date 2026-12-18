@@ -4,8 +4,8 @@ import SwiftUI
 /// Relay's two modes. Reactive: a queue of the chats waiting on you (their text is the
 /// newest); the bar answers the next one, or skip it to answer later. Proactive: every
 /// chat. In both, tap a chat to see its latest messages and pick it; in Proactive with none
-/// picked, Relay finds the chat from your words. While sample chats are in, only they are
-/// listed.
+/// picked, Relay finds the chat from your words. Sample chats, when on, are listed with the
+/// real ones.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
     enum Mode: String, CaseIterable { case reactive = "Reactive", proactive = "Proactive" }
@@ -28,10 +28,7 @@ struct AssistantView: View {
         var result: AgentResult?
     }
 
-    var chats: [Conversation] {
-        let samples = model.conversations.filter { $0.id.hasPrefix(SampleChats.prefix) }
-        return samples.isEmpty ? model.conversations : samples
-    }
+    var chats: [Conversation] { model.conversations }
     var waiting: [Conversation] { chats.filter { answers[$0.id] != nil || model.isWaiting($0) } }
     var toAnswer: [Conversation] { waiting.filter { answers[$0.id] != nil || !isSkipped($0) } }
     var later: [Conversation] { waiting.filter { answers[$0.id] == nil && isSkipped($0) } }

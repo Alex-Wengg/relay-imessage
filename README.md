@@ -12,7 +12,7 @@ You start with only the app installed. Each setup step checks itself, and says w
 2. **Allow reading and sending.** Enter your phone number, pick how far back to import (30 days by default), and tap **Start**. Shortcuts opens once. It asks to share your messages with Relay and to send a text; tap **Always Allow** each time. The first run imports your newest chats and texts you once, so every permission prompt comes up now and never again. Then it returns to Relay.
 3. **Let it run on its own.** Tap **Open Shortcut**. For each of its two automations, turn **Enabled** on, and turn **Confirm Before Run** and **Notify** off. Then tap **Test** and go to the Home Screen or another app (not Messages, whose "opened" automation runs the shortcut too), or lock your phone. iOS runs the automation only while Relay isn't on screen. When you come back, Relay says whether it ran.
 
-After setup, the **Setup** tab shows every requirement with a live check and one fix for it: the shortcut (imported, and only one copy), the automations, notifications, and the model key. **Run setup again** starts over.
+After setup, the **Setup** tab shows every requirement with a live check and one fix for it: the shortcut (imported, and only one copy), the automations, notifications, and the model key. To set up again, reinstall the app.
 
 The demo build carries an OpenRouter key, so a tester needs no key of their own. A key typed in Setup replaces it. Setup also picks the model: DeepSeek V4.1 Flash (the default) or Inkling 2 Small.
 
@@ -67,7 +67,7 @@ Under each result the app shows the time from request to sent text, and how many
 
 ### Sample chats
 
-**Setup › Diagnostics › Add sample chats** adds the lab's 18 made-up chats. Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. While they're in, Relay lists only them. They never move the sync cursor, and **Remove sample chats** takes them out.
+The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, listed with your real ones: formal (Daniel Price, a recruiter) and casual (Jordan Reyes, José). Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. They never move the sync cursor, and switching it off takes them out.
 
 ## Privacy
 
