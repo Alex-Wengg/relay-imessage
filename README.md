@@ -65,6 +65,8 @@ In both, tap a chat to see its latest messages; that also points the bar at it.
 
 Under each result the app shows the time from request to sent text, and how many model calls it took.
 
+Tap a chat to see its latest texts; **Full chat** shows every text Relay has from it. Manual test requests, real and sample, formal and casual, are in [docs/TEST_SEQUENCES.md](docs/TEST_SEQUENCES.md).
+
 ### Sample chats
 
 The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, listed with your real ones: formal (Daniel Price, a recruiter) and casual (Jordan Reyes, José). Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. They never move the sync cursor, and switching it off takes them out.

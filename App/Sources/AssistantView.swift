@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Relay's two modes. Reactive: a queue of the chats waiting on you (their text is the
 /// newest); the bar answers the next one, or skip it to answer later. Proactive: every
-/// chat. In both, tap a chat to see its latest messages and pick it; in Proactive with none
+/// chat. In both, tap a chat to see its latest messages and pick it, then Full chat for every
+/// text Relay has from it; in Proactive with none
 /// picked, Relay finds the chat from your words. Sample chats, when on, are listed with the
 /// real ones.
 struct AssistantView: View {
@@ -20,6 +21,8 @@ struct AssistantView: View {
     /// Counts results shown in the bar, so a "Sent" line only fades if no newer one replaced it.
     @State private var shown = 0
     @FocusState private var typing: Bool
+    /// The chat open in full.
+    @State private var fullChat: Conversation?
     /// Skipped chats, by the time of the text that was skipped: a newer text brings it back.
     @AppStorage("relay.skipped") private var skippedJSON = "{}"
 
@@ -45,6 +48,7 @@ struct AssistantView: View {
         .simultaneousGesture(TapGesture().onEnded { typing = false })
         .safeAreaInset(edge: .bottom) { bar }
         .onChange(of: mode) { selected = nil; last = nil }
+        .navigationDestination(item: $fullChat) { ChatView(conversation: $0) }
         .safeAreaInset(edge: .top) {
             if !model.hasKey {
                 Text("Add an OpenRouter key in Setup first.").font(.subheadline).foregroundStyle(.secondary)
@@ -142,9 +146,10 @@ struct AssistantView: View {
             }
             if selected == c.id {
                 preview(c)
-                if mode == .reactive, answers[c.id] == nil, !isSkipped(c) {
-                    HStack {
-                        Spacer()
+                HStack {
+                    Button("Full chat (\(c.messageCount))") { fullChat = c }.buttonStyle(.bordered).controlSize(.small)
+                    Spacer()
+                    if mode == .reactive, answers[c.id] == nil, !isSkipped(c) {
                         Button("Skip for now") { skip(c) }.buttonStyle(.bordered).controlSize(.small)
                     }
                 }
@@ -172,18 +177,7 @@ struct AssistantView: View {
     func preview(_ c: Conversation) -> some View {
         let messages = (try? model.store.messages(conversationID: c.id, limit: 8)) ?? []
         return VStack(spacing: 4) {
-            ForEach(messages) { m in
-                VStack(alignment: m.isFromMe ? .trailing : .leading, spacing: 1) {
-                    if c.isGroup && !m.isFromMe {
-                        Text(m.senderLabel).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Text(m.text)
-                        .font(.subheadline)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(m.isFromMe ? Color.blue.opacity(0.2) : Color.gray.opacity(0.15), in: .rect(cornerRadius: 12))
-                }
-                .frame(maxWidth: .infinity, alignment: m.isFromMe ? .trailing : .leading)
-            }
+            ForEach(messages) { m in Bubble(message: m, group: c.isGroup) }
         }
     }
 
@@ -342,5 +336,53 @@ struct ResultView: View {
             Text(String(format: "%.1f s · %d model call%@", result.timings.totalMs / 1000, result.modelCalls, result.modelCalls == 1 ? "" : "s"))
                 .font(.caption2).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// One text, as Messages shows it.
+struct Bubble: View {
+    let message: Message
+    let group: Bool
+
+    var body: some View {
+        VStack(alignment: message.isFromMe ? .trailing : .leading, spacing: 1) {
+            if group && !message.isFromMe {
+                Text(message.senderLabel).font(.caption2).foregroundStyle(.secondary)
+            }
+            Text(message.text)
+                .font(.subheadline)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(message.isFromMe ? Color.blue.opacity(0.2) : Color.gray.opacity(0.15), in: .rect(cornerRadius: 12))
+        }
+        .frame(maxWidth: .infinity, alignment: message.isFromMe ? .trailing : .leading)
+    }
+}
+
+/// Every text Relay has from a chat, oldest first, opening at the newest. Relay keeps each
+/// chat's newest 10 from the import and every text since, so older ones aren't here.
+struct ChatView: View {
+    @EnvironmentObject var model: AppModel
+    let conversation: Conversation
+
+    var body: some View {
+        let messages = (try? model.store.messages(conversationID: conversation.id, limit: 5_000)) ?? []
+        ScrollView {
+            LazyVStack(spacing: 4) {
+                Text("Relay has \(messages.count) texts from this chat: its newest 10 when it was imported, and every text since.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .padding(.vertical, 8)
+                ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+                    if i == 0 || !Calendar.current.isDate(m.date, inSameDayAs: messages[i - 1].date) {
+                        Text(m.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2).foregroundStyle(.secondary).padding(.top, 8)
+                    }
+                    Bubble(message: m, group: conversation.isGroup)
+                }
+            }
+            .padding(.horizontal)
+        }
+        .defaultScrollAnchor(.bottom)
+        .navigationTitle(conversation.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
