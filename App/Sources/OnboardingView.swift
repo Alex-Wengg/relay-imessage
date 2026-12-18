@@ -96,15 +96,19 @@ struct OnboardingView: View {
         case .allow:
             Header(number: 2, title: "Allow reading and sending",
                    text: "Relay opens Shortcuts once to import your messages and send you one test text, then comes back by itself.")
-            VStack(alignment: .leading, spacing: 6) {
-                TextField("Your phone number", text: $myNumber)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your phone number").font(.headline)
+                TextField("With area code", text: $myNumber)
                     .textContentType(.telephoneNumber)
                     .keyboardType(.phonePad)
-                    .textFieldStyle(.roundedBorder)
+                    .font(.title3)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator)))
                 Text(numberIsValid || myNumber.isEmpty
                      ? "Needed: Relay texts this number once, so Shortcuts asks for sending now and never interrupts you later."
                      : "Enter your full number, with area code.")
-                    .font(.caption).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
+                    .font(.footnote).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Import chats from").font(.subheadline.weight(.semibold))
