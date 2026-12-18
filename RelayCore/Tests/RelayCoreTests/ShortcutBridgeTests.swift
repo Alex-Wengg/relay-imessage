@@ -202,8 +202,10 @@ final class ShortcutBridgeTests: XCTestCase {
         let item = try ShortcutBridge.queueSetupTest(store: store, to: "+1 416 555 0123")
         _ = try ShortcutBridge.nextSend(store: store)
         XCTAssertEqual(try ShortcutBridge.messageText(requestID: item.id, store: store), item.text)
+        XCTAssertEqual(try ShortcutBridge.messageRecipients(requestID: item.id, store: store), ["+1 416 555 0123"])
         try store.markSent(outboxID: item.id, messageGUID: nil)
         XCTAssertThrowsError(try ShortcutBridge.messageText(requestID: item.id, store: store), "not sent twice")
+        XCTAssertThrowsError(try ShortcutBridge.messageRecipients(requestID: item.id, store: store), "not sent twice")
         XCTAssertThrowsError(try ShortcutBridge.messageText(requestID: "nope", store: store))
     }
 

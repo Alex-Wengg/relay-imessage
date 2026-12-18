@@ -111,6 +111,21 @@ struct GetMessageTextIntent: AppIntent {
     }
 }
 
+struct GetMessageRecipientsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Relay Message Recipients"
+    static let description = IntentDescription("Just who a handed-over message goes to, for Send Message.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Request ID")
+    var requestID: String
+
+    func perform() async throws -> some IntentResult & ReturnsValue<[String]> {
+        do { return .result(value: try ShortcutBridge.messageRecipients(requestID: requestID, store: AppStore.shared)) } catch let e as ShortcutBridge.SendError {
+            throw RelayIntentError(e.message)
+        }
+    }
+}
+
 struct ConfirmSentIntent: AppIntent {
     static let title: LocalizedStringResource = "Confirm Relay Text Sent"
     static let description = IntentDescription("Tells Relay a text was sent, so the next read of that chat includes it.")

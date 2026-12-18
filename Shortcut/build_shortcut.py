@@ -117,11 +117,12 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
     WFCondition=5, WFConditionalActionString="none",
     WFInput={"Type": "Variable", "Variable": attachment(out(pending, "Text to Send", as_(TEXT)))})
 send = get_dictionary(out(pending, "Text to Send", as_(TEXT)))
-# The text itself comes from its own action, so Shortcuts' one-time "send a text" prompt
-# shows just the text, not Relay's handoff (id, numbers).
+# The text and the recipients each come from their own action, so Shortcuts' "send a text"
+# prompt shows just the address and the text, not Relay's handoff (id, JSON).
 body = relay("GetMessageTextIntent", requestID=text(out(send, "Dictionary", key("id"))))
+to = relay("GetMessageRecipientsIntent", requestID=text(out(send, "Dictionary", key("id"))))
 add("is.workflow.actions.sendmessage", UUID=uid(), ShowWhenRun=False,
-    WFSendMessageActionRecipients=attachment(out(send, "Dictionary", key("to"))),
+    WFSendMessageActionRecipients=attachment(out(to, "Recipients")),
     WFSendMessageContent=text(out(body, "Text", as_(TEXT))))
 relay("ConfirmSentIntent", requestID=text(out(send, "Dictionary", key("id"))))
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFControlFlowMode=2)
@@ -129,7 +130,7 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=group, WFC
 # 2. Sync: fetch the date range Relay asks for and save it.
 comment("Sync: Relay says which dates to read. The first time, your newest messages, of which Relay "
         "keeps 10 per chat; after that, only what's new. Each message becomes a few plain fields, saved on this iPhone.")
-VERSION = "7"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "8"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.

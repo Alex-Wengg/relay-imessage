@@ -6,7 +6,7 @@ public enum ShortcutBridge {
     public static let none = "none"
     /// The Relay Messages Shortcut this app expects. The Shortcut sends its own version
     /// with every sync, so an old copy left in Shortcuts is caught instead of failing.
-    public static let shortcutVersion = 7
+    public static let shortcutVersion = 8
 
     public struct OutdatedShortcut: Error, CustomStringConvertible {
         public let found: Int
@@ -54,6 +54,21 @@ public enum ShortcutBridge {
             throw SendError(message: "that text isn't waiting to be sent any more")
         }
         return item.text
+    }
+
+    /// Who a handed-over send goes to, alone. Send Message takes its recipients from here,
+    /// not from the handoff, so Shortcuts' send prompt shows the address and the text,
+    /// not Relay's id and JSON.
+    public static func messageRecipients(requestID: String, store: MessageStore) throws -> [String] {
+        guard let item = try store.outboxItem(id: requestID), item.status == .sending || item.status == .pending else {
+            throw SendError(message: "that text isn't waiting to be sent any more")
+        }
+        if let to = item.recipients, !to.isEmpty { return to }
+        guard let conv = try store.conversation(id: item.conversationID) else {
+            throw SendError(message: "that chat isn't in Relay any more")
+        }
+        var seen = Set<String>()
+        return conv.participants.compactMap(\.handle).filter { seen.insert($0).inserted }
     }
 
     // MARK: Sync windows
