@@ -79,8 +79,8 @@ final class AppModel: ObservableObject {
     /// automation, and the test must not mistake that run for the notification's.
     private var activeSince = Date()
 
-    /// The automation test: a notification scheduled a few seconds out while the phone is
-    /// locked, checked when the user comes back. iOS doesn't run "notification from Relay"
+    /// The automation test: a notification scheduled a few seconds out while Relay is off
+    /// screen (another app, the Home Screen or locked), checked when the user comes back. iOS doesn't run "notification from Relay"
     /// automations while Relay is on screen, so the test has to happen with Relay away.
     enum BackgroundTest: Equatable {
         case idle, waiting(Date), passed, failed, tooEarly, notificationsOff
@@ -246,7 +246,7 @@ final class AppModel: ObservableObject {
 
     /// Posts a notification and waits for the shortcut's automation to run because of it.
     /// That's the same path a real send takes, so a pass means sending will work.
-    /// Schedules the test notification 5 s out, for the user to lock the phone meanwhile.
+    /// Schedules the test notification 5 s out, for the user to leave Relay meanwhile.
     func startBackgroundTest() {
         Task {
             guard await ensureNotifications() else { backgroundTest = .notificationsOff; return }
@@ -336,11 +336,11 @@ struct SetupView: View {
 
     var automationDetail: String {
         switch model.backgroundTest {
-        case .waiting: "Lock your phone now. Unlock and come back after about 10 seconds."
+        case .waiting: "Now go to the Home Screen or another app (not Messages), or lock your phone. Come back after about 10 seconds."
         case .failed: "Didn't run. In Shortcuts, open Relay Messages: turn both automations on and Confirm Before Run off."
-        case .tooEarly: "You came back too soon. Tap Test, lock your phone, and wait about 10 seconds."
+        case .tooEarly: "You came back too soon. Tap Test, leave Relay, and wait about 10 seconds."
         case .notificationsOff: "Notifications are off for Relay, so it can't hand texts to the shortcut."
-        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then lock your phone."
+        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then leave Relay (not for Messages) for about 10 seconds."
         }
     }
 
@@ -358,7 +358,7 @@ struct SetupView: View {
                 Check(title: "Automations", ok: model.automationVerifiedAt != nil && model.backgroundTest != .failed,
                       detail: automationDetail) {
                     HStack {
-                        Button(model.backgroundTest.isWaiting ? "Lock your phone now…" : "Test") { model.startBackgroundTest() }
+                        Button(model.backgroundTest.isWaiting ? "Leave Relay now…" : "Test") { model.startBackgroundTest() }
                             .disabled(model.backgroundTest.isWaiting)
                         if model.backgroundTest == .failed { Button("Open Shortcuts") { model.openShortcutsApp() } }
                     }

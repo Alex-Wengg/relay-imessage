@@ -64,6 +64,9 @@ struct OnboardingView: View {
         .padding(.horizontal).padding(.top, 8)
     }
 
+    /// Where to go while the automation test runs: anywhere but Relay and Messages.
+    static let leave = "go to the Home Screen or another app (not Messages), or lock your phone"
+
     /// Step 2 needs your own number: the test text to it is what front-loads the
     /// Send Message permission.
     var numberIsValid: Bool { myNumber.filter(\.isNumber).count >= 10 }
@@ -169,19 +172,19 @@ struct OnboardingView: View {
                                 "At the top are its two automations. For each, turn **Enabled** on and **Confirm Before Run** off.",
                                 "Turn **Notify** off too, or you'll see a banner every time it runs.",
                                 "Don't add filters. If one says **Configure \"Title\" to enable this automation**, tap **⊖** next to the filter to remove it.",
-                                "Come back, tap **Test**, then lock your phone right away. Unlock and come back to Relay after about 10 seconds."])
-            Text("The test sends Relay a notification, the same way a real text is handed over. iOS runs the automation only while Relay isn't on screen, which is why you lock your phone. Allow notifications when asked; they only ever say \"Sending your text…\".")
+                                "Come back, tap **Test**, then right away \(Self.leave). Come back to Relay after about 10 seconds."])
+            Text("The test sends Relay a notification, the same way a real text is handed over. iOS runs the automation only while Relay isn't on screen, which is why you leave it for a moment. Not to Messages: opening Messages runs the shortcut too, so the test couldn't tell. Allow notifications when asked; they only ever say \"Sending your text…\".")
                 .font(.subheadline).foregroundStyle(.secondary)
             switch model.backgroundTest {
             case .passed: Result(ok: true, text: "The automation ran. Sending works.")
-            case .waiting: Result(ok: true, text: "Now lock your phone. Unlock and come back after about 10 seconds.")
-            case .tooEarly: Result(ok: false, text: "You came back too soon. Tap Test, lock your phone, and wait about 10 seconds.")
+            case .waiting: Result(ok: true, text: "Now \(Self.leave). Come back after about 10 seconds.")
+            case .tooEarly: Result(ok: false, text: "You came back too soon. Tap Test, leave Relay, and wait about 10 seconds.")
             case .failed:
                 Result(ok: false, text: "The notification automation didn't run.")
                 Instruction(items: ["Tap **Open Shortcut**. Look at the first automation, **When I receive a notification**.",
                                     "If it says **Configure… to enable this automation**, tap **⊖** next to the filter.",
                                     "Check **Enabled** is on and **Confirm Before Run** is off.",
-                                    "Come back, tap **Test** and lock your phone again."])
+                                    "Come back, tap **Test** and leave Relay again."])
             case .notificationsOff:
                 Result(ok: false, text: "Notifications are off for Relay, so it can't hand texts to the shortcut.")
                 Button("Open Settings") { model.openNotificationSettings() }
@@ -225,7 +228,7 @@ struct OnboardingView: View {
             HStack {
                 Button("Open Shortcut") { model.openRelayShortcut() }
                     .buttonStyle(.bordered).controlSize(.large).frame(maxWidth: .infinity)
-                Button(model.backgroundTest.isWaiting ? "Lock your phone…" : "Test") { model.startBackgroundTest() }
+                Button(model.backgroundTest.isWaiting ? "Leave Relay now…" : "Test") { model.startBackgroundTest() }
                 .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
                 .disabled(model.backgroundTest.isWaiting)
             }
