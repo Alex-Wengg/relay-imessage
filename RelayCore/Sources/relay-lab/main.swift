@@ -82,7 +82,7 @@ let args = CommandLine.arguments
 func value(after flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
 // `--picks store.sqlite`: step 4's voice picks on a copy of a phone's store, and the
-// habit card for each. Prints chat names and habits, no texts.
+// habit card for each, every chat's card and all your texts' card. Names and habits, no texts.
 if let path = value(after: "--picks") {
     do {
         let store = try MessageStore(path: path)
@@ -92,6 +92,13 @@ if let path = value(after: "--picks") {
             let mine = try store.messages(conversationID: c.id, limit: 10).filter(\.isFromMe).map(\.text)
             print("\(label): \(c.name) · \(mine.count) of your texts · \(Register.card(mine).joined(separator: ", "))")
         }
+        // Every chat's card, and all of your texts together, to compare with the picks.
+        for c in try store.conversations(limit: 1000) {
+            let mine = try store.messages(conversationID: c.id, limit: 10).filter(\.isFromMe).map(\.text)
+            if mine.count >= 3 { print("  \(c.name) · \(mine.count) · \(Register.card(mine).joined(separator: ", "))") }
+        }
+        let all = try store.myMessages(limit: 1000).map(\.text)
+        print("all \(all.count) of your texts · \(Register.card(all).joined(separator: ", "))")
     } catch { print("error: \(error)") }
     exit(0)
 }
