@@ -4,7 +4,7 @@ Requests to type into Relay's bar, grouped so each run checks one thing. For eac
 
 ## Before you start
 
-- Setup is done: shortcut added, both automations **Enabled** on, with **Confirm Before Run** and **Notify** off.
+- Setup is done: shortcut added, both automations **Enabled** on and **Notify** off.
 - **Setup › Sample chats** is on for the formal and casual tests. Every sample member is your own number, so those texts come back to you and nobody else is texted.
 - Open Messages, then Relay, so a sync runs before you start.
 - Tap any chat to see its latest texts. **Full chat** shows every text Relay has from it.
