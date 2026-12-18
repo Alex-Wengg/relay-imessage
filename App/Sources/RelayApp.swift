@@ -213,19 +213,20 @@ final class AppModel: ObservableObject {
         runShortcut()
     }
 
-    /// The first run, since Start was tapped: the shortcut started, the test text went, the
-    /// messages were read and saved. Seen live: each step tells Relay as it happens.
+    /// The first run, since Start was tapped, one line per Shortcuts ask: the shortcut
+    /// started, the test text went, the messages were read, then saved. Seen live: each
+    /// step tells Relay as it happens. Asks 3 and 4 can't be told apart from here (nothing
+    /// reports in between them), so reading shows as under way until the save.
     enum Stage { case waiting, active, done, failed }
     func firstRunStages() -> [(String, Stage)] {
         // Before Start: the same list, greyed out, so what's coming is clear.
         guard let start = firstRunStartedAt?.addingTimeInterval(-2) else {
             return [("Starting Shortcuts (ask 1 of 4)", .waiting), ("Sending you a test text (ask 2 of 4)", .waiting),
-                    ("Reading your messages (asks 3 and 4 of 4)", .waiting)]
+                    ("Reading your messages (ask 3 of 4)", .waiting), ("Saving them to Relay (ask 4 of 4)", .waiting)]
         }
         let ran = (lastRunAt ?? .distantPast) >= start
         let reading = (lastWindowAt ?? .distantPast) >= start
         let saved = (lastImportAt ?? .distantPast) >= start
-        // Shortcuts asks 1 of 4 (to run Relay's actions) before the first of them reports in.
         var stages: [(String, Stage)] = [(ran ? "Shortcuts started" : "Starting Shortcuts (ask 1 of 4)", ran ? .done : .active)]
         switch setupTest?.status {
         case .sent?: stages.append(("Test text sent to you", .done))
@@ -233,11 +234,9 @@ final class AppModel: ObservableObject {
         case nil: break
         default: stages.append(("Sending you a test text (ask 2 of 4)", ran ? .active : .waiting))
         }
-        // Shortcuts asks 3 of 4 as it starts reading, and 4 of 4 only once the reading is
-        // done: the long quiet stretch is between them.
-        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats"
-                       : reading ? "Reading your messages. Ask 4 of 4 comes when it's done." : "Reading your messages (asks 3 and 4 of 4)",
-                       saved ? .done : reading ? .active : .waiting))
+        stages.append((saved ? "Messages read" : "Reading your messages (ask 3 of 4)", saved ? .done : reading ? .active : .waiting))
+        stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Saving them to Relay (ask 4 of 4)",
+                       saved ? .done : .waiting))
         return stages
     }
 
