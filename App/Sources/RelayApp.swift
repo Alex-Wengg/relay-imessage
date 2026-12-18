@@ -490,7 +490,7 @@ struct SetupView: View {
             Button("Reset", role: .destructive) { model.resetEverything() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Deletes Relay's messages, chats and settings on this iPhone, and starts setup again.\n\nYou need to delete the Relay Messages shortcut yourself; Relay can't. In Shortcuts, press and hold it, then tap Delete.")
+            Text("Deletes Relay's messages, chats and settings on this iPhone, and starts setup again.\n\nThen delete the Relay Messages shortcut yourself, in Shortcuts.")
         }
         .navigationTitle("Setup")
         .refreshable { model.reload() }
