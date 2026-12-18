@@ -167,11 +167,11 @@ struct OnboardingView: View {
             Instruction(items: ["Tap **Open Shortcut**.",
                                 "On each automation, tap \(Image(systemName: "chevron.down.circle")), then turn **Enabled** on and **Notify** off."])
             Example()
-            Instruction(items: ["Come back, tap **Test** and leave Relay (not for Messages). Come back when the notification says it passed."],
+            Instruction(items: ["**Optional:** tap **Test**, then go anywhere but Relay and Messages: the Home Screen, another app, or lock your phone. Come back when the notification says it passed."],
                         start: 3)
             switch model.backgroundTest {
             case .passed: Result(ok: true, text: "Passed. Sending works.")
-            case .armed: Pending(text: "Now leave Relay. The test starts when you do.")
+            case .armed: Pending(text: "Now go anywhere but Relay and Messages. The test starts when you leave.")
             case .waiting: Pending(text: "Testing. Come back when the notification says so.")
             case .tooEarly: Result(ok: false, text: "Not done yet. Tap Test and wait for the notification.")
             case .failed:
