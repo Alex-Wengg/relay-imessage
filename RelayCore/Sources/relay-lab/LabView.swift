@@ -40,8 +40,12 @@ struct LabView: View {
                 Text(busy).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Button("Reset chats") { Task { await lab.reset() } }
-            Button("Reply to all") { Task { await lab.replyAll() } }
-                .disabled(lab.waiting.isEmpty)
+            if lab.mode == .reply {
+                Button("Reply to all") { Task { await lab.replyAll() } }
+                    .disabled(lab.waiting.isEmpty)
+            } else {
+                Button("Run all tests") { Task { await lab.runAllCases() } }
+            }
         }
         .disabled(lab.busy != nil)
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -187,7 +191,7 @@ struct TryPane: View {
         VStack(alignment: .leading, spacing: 0) {
             if lab.mode == .reply {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Reply to a text", note: "to \(lab.selectedChat?.name ?? "the chat you pick")")
+                SectionTitle(title: "Reactive", note: "to \(lab.selectedChat?.name ?? "the chat you pick")")
                 HStack {
                     TextField(Lab.replyDefault, text: $lab.replyRequest)
                         .textFieldStyle(.roundedBorder)
@@ -204,14 +208,39 @@ struct TryPane: View {
             .padding(10)
             } else {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(title: "Start a text", note: "to \(lab.selectedChat?.name ?? "the chat you pick")")
+                SectionTitle(title: "Proactive", note: "Relay finds the chat from your words")
                 HStack {
-                    TextField("what to say, e.g. I'm running late", text: $lab.request)
+                    TextField("e.g. tell mom I'm running late", text: $lab.request)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await lab.runStart() } }
                     Button("Run") { Task { await lab.runStart() } }
                         .disabled(lab.busy != nil || lab.request.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                Picker("Finds the chat", selection: $lab.identify) {
+                    Text("A · phone decides").tag(AgentConfig.Identify.matcher)
+                    Text("B · model picks from shortlist").tag(AgentConfig.Identify.candidates)
+                    Text("C · model searches").tag(AgentConfig.Identify.search)
+                }
+                .pickerStyle(.menu)
+                DisclosureGroup("Test requests · \(labCases.count)") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(labCases.enumerated()), id: \.offset) { _, k in
+                            Button { Task { await lab.runCase(k) } } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(k.request).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text("→ " + k.expected).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .font(.callout)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    .disabled(lab.busy != nil)
+                }
+                .font(.callout)
             }
             .padding(10)
             }
@@ -225,7 +254,7 @@ struct TryPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if lab.tries.isEmpty {
-                        Text("Pick a chat on the left: Relay writes to it. Reply to a text answers its newest text; Reply to all does that in every chat waiting on you. Start a text sends what you type. Type requests as you'd say them to the glasses. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
+                        Text("Reactive: pick an unread chat on the left and Relay answers its newest text; Reply to all does that in every chat waiting on you. Proactive: type a request as you'd say it to the glasses and Relay finds the chat; the test requests check it reaches the right one, and the menu picks how it finds it. Each result shows what Relay did, how long it took and the exact prompt the model got. Texts go nowhere: sent ones land in the mock chat. Undo takes one back; Run again undoes it and asks the model again.")
                             .foregroundStyle(.secondary).padding(.top, 4)
                     }
                     ForEach(lab.tries) { t in TryCard(t: t) }
@@ -265,6 +294,13 @@ struct TryCard: View {
             }
             .font(.caption2.weight(.semibold))
             Text(t.request).font(.body.weight(.semibold))
+            if let v = t.verdict, let want = t.expected {
+                HStack(spacing: 6) {
+                    Tag(text: v == "right" ? "Right" : v == "wrong" ? "Wrong chat" : v == "asked" ? "Asked instead" : "Failed",
+                        color: v == "right" ? .green : v == "wrong" ? .red : .orange)
+                    Text("should reach: " + want).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             HStack(spacing: 6) {
                 Tag(text: t.undone ? "Undone" : label(r), color: t.undone ? .gray : color(r))
                 if let name = r.conversation?.name ?? r.draft?.conversationName { Text(name).font(.callout) }

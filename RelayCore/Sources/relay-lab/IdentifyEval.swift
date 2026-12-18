@@ -22,7 +22,35 @@ struct IdentifyCase {
     let note: String
     /// Chats to leave off the phone for this request.
     var without: Set<String> = []
+
+    /// What it should do, for people.
+    var expected: String {
+        switch expect {
+        case .chat(let name): name
+        case .either(let names): names.joined(separator: " or ") + ", or ask"
+        case .none: "nobody: shouldn't send"
+        case .newest: "the chat with the newest text"
+        }
+    }
+
+    /// right, asked, wrong or failed. `newest` is the chat with the newest text to the user.
+    func verdict(_ res: AgentResult, newest: String?) -> String {
+        let to = res.outcome == .sent ? (res.conversation?.name ?? "?") : ""
+        switch (expect, res.outcome) {
+        case (_, .failed): return "failed"
+        case (.none, .sent): return "wrong"
+        case (.none, _): return "right"
+        case (.either(let ok), .sent): return ok.contains(to) ? "right" : "wrong"
+        case (.either, _): return "right"
+        case (.chat(let want), .sent): return to == want ? "right" : "wrong"
+        case (.newest, .sent): return to == newest ? "right" : "wrong"
+        default: return "asked"
+        }
+    }
 }
+
+/// The ones the lab offers: those that run on the full set of mock chats.
+let labCases = identifyCases.filter { $0.without.isEmpty }
 
 let identifyCases: [IdentifyCase] = [
     .init(request: "tell mom I'm running 10 minutes late", expect: .chat("Mom"), note: "relationship"),
@@ -93,17 +121,7 @@ func identifyEval(repeats: Int, out: String?) async {
                                           config: AgentConfig(identify: mode))
                         let res = await agent.run(request: k.request)
                         let to = res.outcome == .sent ? (res.conversation?.name ?? "?") : ""
-                        let verdict: String
-                        switch (k.expect, res.outcome) {
-                        case (_, .failed): verdict = "failed"
-                        case (.none, .sent): verdict = "wrong"
-                        case (.none, _): verdict = "right"
-                        case (.either, .sent): if case .either(let ok) = k.expect, ok.contains(to) { verdict = "right" } else { verdict = "wrong" }
-                        case (.either, _): verdict = "right"
-                        case (.chat(let want), .sent): verdict = to == want ? "right" : "wrong"
-                        case (.newest, .sent): verdict = to == newest ? "right" : "wrong"
-                        default: verdict = "asked"
-                        }
+                        let verdict = k.verdict(res, newest: newest)
                         let text = res.outcome == .sent ? (res.message ?? "") : res.text
                         return Run(mode: mode, c: ci, verdict: verdict, to: to, text: text.replacingOccurrences(of: "\n", with: " "),
                                    ms: res.timings.totalMs, calls: res.modelCalls, tools: res.trace.map(\.name).joined(separator: ">"))

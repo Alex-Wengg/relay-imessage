@@ -5,9 +5,10 @@ import RelayMock
 
 /// One request typed in the lab, and what Relay did with it.
 struct Try: Identifiable {
-    /// Reply to a text: someone texted first and the request answers them. Start a text: one with
-    /// nothing to answer, like "tell mom I'm running late".
-    enum Kind: String, CaseIterable { case reply = "Reply to a text", start = "Start a text" }
+    /// Reactive: someone texted first and the request answers them, in the chat picked.
+    /// Proactive: a request as said to the glasses, like "tell mom I'm running late": Relay
+    /// finds the chat from the words.
+    enum Kind: String, CaseIterable { case reply = "Reactive", start = "Proactive" }
 
     let id = UUID()
     var kind: Kind
@@ -20,6 +21,9 @@ struct Try: Identifiable {
     /// The outbox rows of what this try sent, so Undo can take them back.
     var sentIDs: [String] = []
     var undone = false
+    /// For a test request: what it should do, and whether it did (right, asked, wrong, failed).
+    var expected: String?
+    var verdict: String?
 }
 
 /// The lab's state: one set of mock chats to type requests at.
@@ -34,9 +38,11 @@ final class Lab: ObservableObject {
     @Published var busy: String?
     /// Which kind of request the Try pane takes.
     @Published var mode = Try.Kind.reply
-    /// The "Start a text" request.
+    /// The Proactive request.
     @Published var request = ""
-    /// The "Reply to a text" request.
+    /// How Proactive finds the chat.
+    @Published var identify = AgentConfig().identify
+    /// The Reactive request.
     @Published var replyRequest = Lab.replyDefault
     static let replyDefault = "reply"
     @Published var tries: [Try] = []
@@ -120,9 +126,28 @@ final class Lab: ObservableObject {
         await run(replyRequest, kind: .reply, to: selected)
     }
 
+    /// Proactive: no chat is given; Relay finds it from the words.
     func runStart() async {
-        await run(request, kind: .start, to: selected)
+        await run(request, kind: .start, to: nil)
         request = ""
+    }
+
+    /// One of the test requests, checked against the chat it should reach.
+    func runCase(_ k: IdentifyCase) async {
+        guard busy == nil else { return }
+        busy = "Running \"\(k.request)\"…"
+        defer { busy = nil }
+        await attempt(k.request, kind: .start, to: nil, test: k)
+    }
+
+    /// Every test request, one after another.
+    func runAllCases() async {
+        guard busy == nil else { return }
+        defer { busy = nil }
+        for (i, k) in labCases.enumerated() {
+            busy = "Test \(i + 1) of \(labCases.count): \(k.request)…"
+            await attempt(k.request, kind: .start, to: nil, test: k)
+        }
     }
 
     private func run(_ request: String, kind: Try.Kind, to: String?) async {
@@ -158,13 +183,16 @@ final class Lab: ObservableObject {
         }
     }
 
-    private func attempt(_ text: String, kind: Try.Kind, to: String?) async {
+    private func attempt(_ text: String, kind: Try.Kind, to: String?, test: IdentifyCase? = nil) async {
         guard let store, let recorder, let shortcut else { return }
         recorder.clear()
         let before = outboxIDs()
-        let result = await Agent(store: store, model: recorder, sender: shortcut).run(request: text, to: chats.first { $0.id == to })
+        let newest = (try? store.latestIncoming(limit: 1))?.first.flatMap { try? store.conversation(id: $0.conversationID) }?.name
+        let result = await Agent(store: store, model: recorder, sender: shortcut, config: AgentConfig(identify: identify))
+            .run(request: text, to: chats.first { $0.id == to })
         tries.insert(Try(kind: kind, to: to, request: text, result: result, prompt: Self.render(recorder.calls),
-                         draftOpen: result.draft != nil && result.outcome == .draft, sentIDs: sentSince(before)), at: 0)
+                         draftOpen: result.draft != nil && result.outcome == .draft, sentIDs: sentSince(before),
+                         expected: test?.expected, verdict: test?.verdict(result, newest: newest)), at: 0)
         reload()
         if let id = result.conversation?.id ?? result.draft?.conversationID { select(id) }
     }
@@ -198,7 +226,11 @@ final class Lab: ObservableObject {
     /// Undo, then the same request again: another sample of what the model writes.
     func again(_ t: Try) async {
         undo(t)
-        await run(t.request, kind: t.kind, to: t.to)
+        if let k = labCases.first(where: { $0.request == t.request }), t.expected != nil {
+            await runCase(k)
+        } else {
+            await run(t.request, kind: t.kind, to: t.to)
+        }
     }
 
     /// Undo every try, newest first.
