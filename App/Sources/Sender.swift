@@ -18,8 +18,7 @@ final class NotificationSender: MessageSender {
     /// opening Relay, so it doesn't start a deeper recheck.
     @MainActor static var hopAt: Date?
     @MainActor static func backFromSend() -> Bool {
-        defer { hopAt = nil }
-        return hopAt.map { Date().timeIntervalSince($0) < 120 } ?? false
+        hopAt.map { Date().timeIntervalSince($0) < 30 } ?? false
     }
 
     func send(_ item: OutboxItem) async throws -> String? {

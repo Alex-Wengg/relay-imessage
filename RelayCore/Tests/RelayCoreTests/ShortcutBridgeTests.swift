@@ -143,6 +143,11 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(deep.newFrom!.timeIntervalSince1970, now.addingTimeInterval(1 - ShortcutBridge.recheck).timeIntervalSince1970, accuracy: 1)
         try ShortcutBridge.finishImport(store: store)
         XCTAssertNil(try ShortcutBridge.nextWindow(store: store, now: now.addingTimeInterval(2)).newFrom, "once per opening")
+        try ShortcutBridge.finishImport(store: store)
+        // On screen, before the opening is noted: at most once a minute.
+        XCTAssertNil(try ShortcutBridge.nextWindow(store: store, now: now.addingTimeInterval(30), onScreen: true).newFrom)
+        try ShortcutBridge.finishImport(store: store)
+        XCTAssertNotNil(try ShortcutBridge.nextWindow(store: store, now: now.addingTimeInterval(62), onScreen: true).newFrom)
     }
 
     func testThirtyDaysIsCoveredBySetupWhenTheFirstReadIsShort() throws {

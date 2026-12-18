@@ -2,6 +2,7 @@ import AppIntents
 import Foundation
 import OSLog
 import RelayCore
+import UIKit
 import UserNotifications
 
 /// Relay's log lines: counts, keys and statuses only. Never message text or names.
@@ -76,11 +77,23 @@ struct GetSyncWindowIntent: AppIntent {
             relayLog.notice("sync window refused: shortcut version \(e.found, privacy: .public)")
             throw RelayIntentError(e.description)
         }
-        let window = try ShortcutBridge.nextWindow(store: AppStore.shared)
+        let window = try ShortcutBridge.nextWindow(store: AppStore.shared, onScreen: await Self.relayOnScreen())
         try? AppStore.shared.setState("bridge.lastWindowAt", ISO8601DateFormatter().string(from: Date()))
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
         relayLog.notice("sync window: \(window.kind, privacy: .public)\(window.newFrom == nil ? "" : " recheck", privacy: .public) \(window.start, privacy: .public) to \(window.end, privacy: .public), limit \(window.limit, privacy: .public)")
         return .result(value: ShortcutBridge.json(window))
+    }
+
+    /// Relay is open, and not just back from its own send. The "opened Relay" automation can
+    /// ask before Relay has come up, so a background answer is checked again a moment later.
+    static func relayOnScreen() async -> Bool {
+        for attempt in 0..<2 {
+            let (state, hop) = await MainActor.run { (UIApplication.shared.applicationState, NotificationSender.backFromSend()) }
+            if hop { return false }
+            if state != .background { return true }
+            if attempt == 0 { try? await Task.sleep(for: .milliseconds(300)) }
+        }
+        return false
     }
 }
 

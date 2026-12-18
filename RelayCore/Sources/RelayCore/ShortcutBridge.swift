@@ -116,6 +116,8 @@ public enum ShortcutBridge {
     /// Opening Relay rechecks further back, for a text deleted or edited a while ago: the
     /// newest this many texts in the import range. Background syncs stay quick.
     public static let deepLimit = 150
+    /// While Relay is on screen, a sync rechecks that far at most this often.
+    static let deepEvery: TimeInterval = 60
     static let openedKey = "app.openedAt", deepKey = "sync.deepAt"
 
     /// Relay came on screen (not back from its own send): the next sync rechecks further back.
@@ -187,7 +189,8 @@ public enum ShortcutBridge {
 
     /// The next window: the first import; then new texts, alternating with a batch of
     /// older ones while the chosen range isn't covered yet.
-    public static func nextWindow(store: MessageStore, now: Date = Date()) throws -> Window {
+    /// `onScreen`: Relay is open (the user may be looking for a change they made in Messages).
+    public static func nextWindow(store: MessageStore, now: Date = Date(), onScreen: Bool = false) throws -> Window {
         let window: Window
         let lastKind = (try? store.state(lastKindKey)) ?? nil
         let open = try load(Window.self, "sync.window", store) != nil
@@ -201,7 +204,9 @@ public enum ShortcutBridge {
                 let recent = min(cursor.addingTimeInterval(-overlap), now.addingTimeInterval(-recheck))
                 let opened = ((try? store.state(openedKey)) ?? nil).flatMap(parseISO)
                 let deepAt = ((try? store.state(deepKey)) ?? nil).flatMap(parseISO)
-                if let opened, opened > deepAt ?? .distantPast {
+                let opening = opened.map { $0 > deepAt ?? .distantPast } ?? false
+                let due = deepAt.map { now.timeIntervalSince($0) >= deepEvery } ?? true
+                if opening || (onScreen && due) {
                     try store.setState(deepKey, iso(now))
                     window = Window(kind: "new", start: min(recent, range(store: store).start(now: now)), end: now.addingTimeInterval(3600),
                                     limit: deepLimit, perChat: nil, chats: newChats, madeAt: now, overlapped: open, newFrom: recent)
