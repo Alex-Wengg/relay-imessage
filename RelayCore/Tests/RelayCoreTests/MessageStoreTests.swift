@@ -240,6 +240,42 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(hits.map(\.conversationID), ["chat-2", "chat-1"])
         XCTAssertEqual(hits.first?.words, 2)
     }
+    func testRequestTimingsAreLoggedNewestFirst() throws {
+        let store = try MessageStore.inMemory()
+        try store.logRequest(outcome: "sent", totalMs: 1100, modelMs: [600], sendMs: 450, at: Date(timeIntervalSince1970: 100))
+        try store.logRequest(outcome: "reply", totalMs: 2200, modelMs: [700, 900], sendMs: nil, at: Date(timeIntervalSince1970: 200))
+        let log = try store.requestLog()
+        XCTAssertEqual(log.map(\.outcome), ["reply", "sent"])
+        XCTAssertEqual(log[0].modelCalls, 2)
+        XCTAssertEqual(log[0].modelMs, 1600)
+        XCTAssertNil(log[0].sendMs)
+        XCTAssertEqual(log[1].sendMs, 450)
+    }
+
+    func testTheRequestLogKeepsOnlyTheNewest() throws {
+        let store = try MessageStore.inMemory()
+        for i in 0..<(MessageStore.requestLogKeep + 5) {
+            try store.logRequest(outcome: "sent", totalMs: Double(i), modelMs: [], sendMs: nil)
+        }
+        let log = try store.requestLog(limit: 1000)
+        XCTAssertEqual(log.count, MessageStore.requestLogKeep)
+        XCTAssertEqual(log.first?.totalMs, Double(MessageStore.requestLogKeep + 4))
+    }
+
+    func testResetLeavesNothing() throws {
+        let store = try MessageStore.inMemory()
+        _ = try store.importMessages([msg("g1", "hi there", at: 100)], source: "shortcut")
+        try store.setState("owner.handle", "+15550100000")
+        try store.logRequest(outcome: "sent", totalMs: 900, modelMs: [500], sendMs: 300)
+        try store.resetAll()
+        XCTAssertTrue(try store.conversations().isEmpty)
+        XCTAssertEqual(try store.stats().messages, 0)
+        XCTAssertNil(try store.state("owner.handle"))
+        XCTAssertTrue(try store.syncLog().isEmpty)
+        XCTAssertTrue(try store.requestLog().isEmpty)
+        XCTAssertTrue(try store.searchText("there").isEmpty)
+    }
+
 }
 
 final class ImportPayloadTests: XCTestCase {
@@ -258,4 +294,5 @@ final class ImportPayloadTests: XCTestCase {
         XCTAssertEqual(parsed.messages[1].conversationID, "name:Sam Lee")
         XCTAssertTrue(parsed.messages[2].isFromMe)
     }
+
 }

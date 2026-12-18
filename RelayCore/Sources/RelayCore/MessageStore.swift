@@ -69,6 +69,15 @@ public final class MessageStore: @unchecked Sendable {
           rejected INTEGER NOT NULL,
           note TEXT
         );
+        CREATE TABLE IF NOT EXISTS request_log(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          at REAL NOT NULL,
+          outcome TEXT NOT NULL,
+          total_ms REAL NOT NULL,
+          model_ms REAL NOT NULL,
+          model_calls INTEGER NOT NULL,
+          send_ms REAL
+        );
         """)
         // Databases made before a column existed get it added.
         let outboxColumns = try db.query("PRAGMA table_info(outbox)").compactMap { $0["name"]?.string }
@@ -471,6 +480,60 @@ public final class MessageStore: @unchecked Sendable {
                              inserted: $0["inserted"]?.int ?? 0, duplicates: $0["duplicates"]?.int ?? 0,
                              rejected: $0["rejected"]?.int ?? 0, note: $0["note"]?.string)
             }
+        }
+    }
+
+    // MARK: Request timings
+
+    /// How long one request took, and where the time went. Timings and the outcome only:
+    /// no request, chat or message text.
+    public struct RequestLogEntry: Identifiable, Hashable, Sendable {
+        public var id: Int
+        public var at: Date
+        /// sent, draft, reply (the assistant asked or answered) or failed.
+        public var outcome: String
+        /// From the request to the text sent (or the answer shown).
+        public var totalMs: Double
+        public var modelMs: Double
+        public var modelCalls: Int
+        /// Handing the text to the shortcut until it was sent, when one was sent.
+        public var sendMs: Double?
+    }
+
+    static let requestLogKeep = 200
+
+    public func logRequest(outcome: String, totalMs: Double, modelMs: [Double], sendMs: Double?, at: Date = Date()) throws {
+        try queue.sync {
+            _ = try db.run("""
+                INSERT INTO request_log(at, outcome, total_ms, model_ms, model_calls, send_ms) VALUES (?, ?, ?, ?, ?, ?)
+                """, [.double(at.timeIntervalSince1970), .text(outcome), .double(totalMs), .double(modelMs.reduce(0, +)),
+                      .int(Int64(modelMs.count)), sendMs.map { Database.Value.double($0) } ?? .null])
+            _ = try db.run("DELETE FROM request_log WHERE id <= (SELECT MAX(id) FROM request_log) - ?",
+                           [.int(Int64(Self.requestLogKeep))])
+        }
+    }
+
+    public func requestLog(limit: Int = 50) throws -> [RequestLogEntry] {
+        try queue.sync {
+            try db.query("SELECT * FROM request_log ORDER BY id DESC LIMIT ?", [.int(Int64(limit))]).map {
+                RequestLogEntry(id: $0["id"]?.int ?? 0, at: Date(timeIntervalSince1970: $0["at"]?.double ?? 0),
+                                outcome: $0["outcome"]?.string ?? "", totalMs: $0["total_ms"]?.double ?? 0,
+                                modelMs: $0["model_ms"]?.double ?? 0, modelCalls: $0["model_calls"]?.int ?? 0,
+                                sendMs: $0["send_ms"]?.double)
+            }
+        }
+    }
+
+    // MARK: Reset
+
+    /// Everything Relay keeps on this iPhone, gone, as after a fresh install: for setting
+    /// up again.
+    public func resetAll() throws {
+        try queue.sync {
+            try db.execute("""
+                DELETE FROM messages; DELETE FROM messages_fts; DELETE FROM conversations; DELETE FROM outbox;
+                DELETE FROM aliases; DELETE FROM state; DELETE FROM sync_log; DELETE FROM request_log;
+                """)
         }
     }
 

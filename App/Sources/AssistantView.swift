@@ -236,6 +236,7 @@ struct AssistantView: View {
         }
         Task {
             let r = await agent.run(request: text, to: chat)
+            model.logRequest(r)
             if inRow, let chat, r.conversation.map({ $0.id == chat.id }) ?? true {
                 answers[chat.id]?.result = r
                 if selected == chat.id { selected = nil }
@@ -279,7 +280,9 @@ struct AssistantView: View {
     func approve(_ draft: Draft, then done: @escaping (AgentResult) -> Void) {
         guard let agent = model.makeAgent() else { return }
         Task {
-            done(await agent.approve(draft))
+            let r = await agent.approve(draft)
+            model.logRequest(r)
+            done(r)
             model.reload()
         }
     }

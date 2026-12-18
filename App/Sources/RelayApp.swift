@@ -32,6 +32,8 @@ struct RootView: View {
             Tab("Assistant", systemImage: "sparkles") { NavigationStack { AssistantView() } }
             Tab("Setup", systemImage: "checklist") { NavigationStack { SetupView() } }
         }
+        // A reset starts the tabs over too: nothing on screen from before stays.
+        .id(model.resets)
         .fullScreenCover(isPresented: Binding(get: { !model.onboarded }, set: { model.onboarded = !$0 })) {
             OnboardingView()
         }
@@ -48,6 +50,9 @@ final class AppModel: ObservableObject {
     @Published var conversations: [Conversation] = []
     @Published var stats = (conversations: 0, messages: 0, mine: 0)
     @Published var syncLog: [MessageStore.SyncLogEntry] = []
+    @Published var requestLog: [MessageStore.RequestLogEntry] = []
+    /// How many times everything was reset: the tabs start over each time.
+    @Published var resets = 0
     @Published var lastPayload = ""
     @Published var lastRejected = ""
     @Published var lastCallback = ""
@@ -127,6 +132,7 @@ final class AppModel: ObservableObject {
         conversations = (try? store.conversations()) ?? []
         stats = (try? store.stats()) ?? (0, 0, 0)
         syncLog = (try? store.syncLog()) ?? []
+        requestLog = (try? store.requestLog()) ?? []
         lastPayload = (try? store.state("debug.lastPayload")) ?? ""
         lastRejected = (try? store.state("debug.lastRejected")) ?? ""
         lastImportAt = date("setup.lastImportAt")
@@ -328,6 +334,35 @@ final class AppModel: ObservableObject {
         reload()
     }
 
+    /// Keeps how long a request took, for Diagnostics: timings and the outcome only.
+    func logRequest(_ r: AgentResult) {
+        try? store.logRequest(outcome: r.outcome.rawValue, totalMs: r.timings.totalMs, modelMs: r.timings.modelMs,
+                              sendMs: r.timings.sendMs)
+    }
+
+    /// Back to a fresh install: Relay's data and settings on this iPhone gone, and setup
+    /// from the start. The shortcut stays in Shortcuts (Relay can't delete it), so the
+    /// confirmation asks the user to. Their own OpenRouter key, if any, stays in the Keychain,
+    /// as it does through a reinstall.
+    func resetEverything() {
+        try? store.resetAll()
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        syncCallback = .none
+        setupTest = nil
+        firstRunStartedAt = nil
+        backgroundTest = .idle
+        leftDuringTest = false
+        lastCallback = ""
+        modelID = OpenRouterClient.defaultModel
+        reload()
+        resets += 1
+        onboarded = false
+        relayLog.notice("reset everything")
+    }
+
     func setImportRange(_ r: ShortcutBridge.ImportRange) {
         try? ShortcutBridge.setRange(r, store: store)
         reload()
@@ -374,6 +409,7 @@ final class AppModel: ObservableObject {
 struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @State private var key = ""
+    @State private var confirmReset = false
 
     var automationDetail: String {
         switch model.backgroundTest {
@@ -447,7 +483,14 @@ struct SetupView: View {
             }
             Section {
                 NavigationLink("Diagnostics") { DiagnosticsView() }
+                Button("Reset everything", role: .destructive) { confirmReset = true }
             }
+        }
+        .alert("Reset everything?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { model.resetEverything() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Deletes Relay's messages, chats and settings on this iPhone, and starts setup again. Delete the Relay Messages shortcut in Shortcuts too, so setup can add it fresh.")
         }
         .navigationTitle("Setup")
         .refreshable { model.reload() }
@@ -482,6 +525,24 @@ struct DiagnosticsView: View {
 
     var body: some View {
         List {
+            Section {
+                if model.requestLog.isEmpty { Text("None yet").foregroundStyle(.secondary) }
+                ForEach(model.requestLog) { r in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(Self.outcome(r.outcome))
+                            Spacer()
+                            Text(Self.seconds(r.totalMs)).monospacedDigit()
+                                .foregroundStyle(r.totalMs > 2000 ? Color.orange : .primary)
+                        }
+                        Text(Self.split(r)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Requests")
+            } footer: {
+                Text(Self.summary(model.requestLog))
+            }
             Section("Recent syncs") {
                 if model.syncLog.isEmpty { Text("None yet").foregroundStyle(.secondary) }
                 ForEach(model.syncLog) { e in
@@ -506,5 +567,27 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle("Diagnostics")
+    }
+
+    static func seconds(_ ms: Double) -> String { String(format: "%.1f s", ms / 1000) }
+
+    static func outcome(_ o: String) -> String {
+        switch o { case "sent": "Sent"; case "draft": "Draft"; case "reply": "Asked or answered"; case "failed": "Failed"; default: o }
+    }
+
+    /// Where the time went: the model's calls, then the send through the shortcut.
+    static func split(_ r: MessageStore.RequestLogEntry) -> String {
+        var parts: [String] = []
+        if r.modelCalls > 0 { parts.append("model \(seconds(r.modelMs)) (\(r.modelCalls) call\(r.modelCalls == 1 ? "" : "s"))") }
+        if let send = r.sendMs { parts.append("send \(seconds(send))") }
+        parts.append(r.at.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+        return parts.joined(separator: " · ")
+    }
+
+    static func summary(_ log: [MessageStore.RequestLogEntry]) -> String {
+        let times = log.map(\.totalMs).sorted()
+        guard let slowest = times.last else { return "From each request to the text sent, or the answer shown." }
+        let over = times.filter { $0 > 2000 }.count
+        return "From each request to the text sent, or the answer shown. Last \(times.count): median \(seconds(times[times.count / 2])), slowest \(seconds(slowest)), \(over) over 2 s."
     }
 }
