@@ -67,6 +67,10 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
         }
     }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
+    if args.contains("--waiting") {
+        print("waiting: " + lab.waiting.map(\.name).joined(separator: ", "))
+        for c in lab.chats.prefix(4) { print("all: \(c.name) · \(c.lastMessageAt.map { RelativeTime.describe($0, now: Date()) } ?? "-") · \(c.lastMessagePreview ?? "")") }
+    }
     if args.contains("--usage"), let r = lab.tries.first?.result {
         print("tokens in \(r.usage.prompt) out \(r.usage.completion) · calls \(r.modelCalls) · resolve \(Int(r.timings.resolveMs)) ms · model \(r.timings.modelMs.map { Int($0) }) ms · send \(Int(r.timings.sendMs ?? 0)) ms · total \(Int(r.timings.totalMs)) ms · \(r.outcome) → \(r.conversation?.name ?? "-") · \(r.message ?? r.text)")
     }
