@@ -167,6 +167,15 @@ final class ShortcutBridgeTests: XCTestCase {
         let w = try ShortcutBridge.nextWindow(store: store)
         XCTAssertEqual(w.limit, 150)
         XCTAssertTrue(ShortcutBridge.json(w).contains("\"limit\":\"150\""))
+        try ShortcutBridge.setFirstLimit(5000, store: store)
+        XCTAssertEqual(ShortcutBridge.firstLimit(store: store), 1000, "capped")
+        // How far back: at most the days picked.
+        let now = Date()
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).start.timeIntervalSince1970,
+                       now.addingTimeInterval(-30 * 86_400).timeIntervalSince1970, accuracy: 1)
+        try ShortcutBridge.setFirstDays(7, store: store)
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).start.timeIntervalSince1970,
+                       now.addingTimeInterval(-7 * 86_400).timeIntervalSince1970, accuracy: 1)
     }
 
     func testATextReadTwiceIsKeptOnce() throws {

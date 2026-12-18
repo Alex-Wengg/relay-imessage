@@ -74,7 +74,7 @@ public enum ShortcutBridge {
     // MARK: Sync windows
 
     /// A date range for Find Messages. The first one reads a slice: the newest messages
-    /// (150 or 300, the user picks), from which the `chats` most recent chats are kept,
+    /// (how many and how far back, the user picks), from which the `chats` most recent chats are kept,
     /// `perChat` each. Shortcuts can only read by date, not by chat: Find Messages has no
     /// chat filter, and Find Conversation's last-active dates proved stale on iOS 27.3.
     /// Later ones read only what's new since the newest stored message. The Shortcut looks
@@ -96,23 +96,30 @@ public enum ShortcutBridge {
         public var newFrom: Date?
     }
 
-    /// Setup reads this many of the newest messages (or 150, if the user picks it) and keeps
-    /// this many per chat: Ben's "10 messages per channel". Importing through Shortcuts is
-    /// slow and heats the phone, so it's one read, not more.
+    /// Setup reads the newest this many messages, going back at most `firstDays` (the
+    /// user picks both in step 2), and keeps this many per chat: Ben's "10 messages per
+    /// channel". Importing through Shortcuts is slow and heats the phone, so it's one read.
     public static let firstLimit = 300
-    public static let firstLimits = [150, 300]
-    static let firstLimitKey = "sync.firstLimit"
+    public static let firstLimitRange = 50...1000
+    public static let firstDayChoices = [7, 30, 90, 365]
+    static let firstLimitKey = "sync.firstLimit", firstDaysKey = "sync.firstDays"
     public static func firstLimit(store: MessageStore) -> Int {
         ((try? store.state(firstLimitKey)) ?? nil).flatMap(Int.init) ?? firstLimit
     }
     public static func setFirstLimit(_ n: Int, store: MessageStore) throws {
-        try store.setState(firstLimitKey, String(n))
+        try store.setState(firstLimitKey, String(min(max(n, firstLimitRange.lowerBound), firstLimitRange.upperBound)))
+    }
+    public static func firstDays(store: MessageStore) -> Int {
+        ((try? store.state(firstDaysKey)) ?? nil).flatMap(Int.init) ?? Int(firstSyncDays)
+    }
+    public static func setFirstDays(_ d: Int, store: MessageStore) throws {
+        try store.setState(firstDaysKey, String(max(1, d)))
     }
     public static let firstPerChat = 10
     public static let firstSyncDays: Double = 30
     /// The chats setup keeps, at most. It also keeps the Shortcut's Contacts lookups small;
     /// Shortcuts refuses to hand an app hundreds of contacts.
-    public static let firstChats = 30
+    public static let firstChats = 40
     /// Chats whose members a later sync looks up, at most.
     public static let newChats = 30
     /// Later syncs read everything new, up to this many at once.
@@ -195,7 +202,7 @@ public enum ShortcutBridge {
     public static func importStatus(store: MessageStore, now: Date = Date()) -> String {
         guard (try? store.syncCursor()) ?? nil != nil else { return "Not imported yet." }
         if let before = olderBefore(store: store, now: now) {
-            return "Filling in older chats as Relay syncs, back to \(before.formatted(date: .abbreviated, time: .omitted)) so far. Meanwhile a new text can wait one sync."
+            return "Importing older chats in the background, a batch every other sync: back to \(before.formatted(date: .abbreviated, time: .omitted)) so far. Until it's done, a new text can wait one sync."
         }
         if let r = fillRange(store: store) { return "\(r.label): all in, 10 messages per chat." }
         let back = importedBackTo(store: store).map { " back to \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
@@ -238,7 +245,7 @@ public enum ShortcutBridge {
                 }
             }
         } else {
-            window = Window(kind: "first", start: now.addingTimeInterval(-firstSyncDays * 86_400), end: now.addingTimeInterval(3600),
+            window = Window(kind: "first", start: now.addingTimeInterval(-Double(firstDays(store: store)) * 86_400), end: now.addingTimeInterval(3600),
                             limit: firstLimit(store: store), perChat: firstPerChat, chats: firstChats)
         }
         try save(window, "sync.window", store)

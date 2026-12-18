@@ -71,8 +71,9 @@ final class AppModel: ObservableObject {
     /// How far back to import chats, and how far the import has got.
     /// How far Relay fills in older chats after setup; nil: only what setup read.
     @Published var importRange: ShortcutBridge.ImportRange?
-    /// How many of the newest texts setup reads.
+    /// How many of the newest texts setup reads, going back at most this many days.
     @Published var firstLimit = ShortcutBridge.firstLimit
+    @Published var firstDays = Int(ShortcutBridge.firstSyncDays)
     @Published var importStatus = ""
     /// Duplicate or numbered copies of the shortcut, as the shortcut last reported them.
     @Published var shortcutProblem: String?
@@ -146,6 +147,7 @@ final class AppModel: ObservableObject {
         shortcutProblem = ShortcutBridge.copiesProblem(store: store)
         importRange = ShortcutBridge.fillRange(store: store)
         firstLimit = ShortcutBridge.firstLimit(store: store)
+        firstDays = ShortcutBridge.firstDays(store: store)
         importStatus = ShortcutBridge.importStatus(store: store)
         if let id = setupTest?.id { setupTest = try? store.outboxItem(id: id) }
         Task {
@@ -375,9 +377,15 @@ final class AppModel: ObservableObject {
         reload()
     }
 
+    // No reload: a slider calls these on every step.
     func setFirstLimit(_ n: Int) {
         try? ShortcutBridge.setFirstLimit(n, store: store)
-        reload()
+        firstLimit = ShortcutBridge.firstLimit(store: store)
+    }
+
+    func setFirstDays(_ d: Int) {
+        try? ShortcutBridge.setFirstDays(d, store: store)
+        firstDays = ShortcutBridge.firstDays(store: store)
     }
 
     /// "Dec 12": how far back the import reaches.
@@ -477,13 +485,15 @@ struct SetupView: View {
                     }
                 }
             }
-            Section("On this iPhone") {
+            Section {
                 LabeledContent("Chats", value: "\(model.stats.conversations)")
                 LabeledContent("Messages", value: "\(model.stats.messages)")
                 LabeledContent("Sent by you", value: "\(model.stats.mine)")
+            } header: {
+                Text("On this iPhone")
             }
             Section {
-                Picker("Fill in older chats", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
+                Picker("Import more in the background", selection: Binding(get: { model.importRange }, set: { model.setImportRange($0) })) {
                     Text("Off").tag(ShortcutBridge.ImportRange?.none)
                     ForEach(ShortcutBridge.ImportRange.allCases.filter { $0 != .week }, id: \.self) {
                         Text($0.label).tag(Optional($0))

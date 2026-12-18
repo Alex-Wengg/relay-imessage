@@ -111,12 +111,23 @@ struct OnboardingView: View {
                     .font(.footnote).foregroundStyle(numberIsValid || myNumber.isEmpty ? .secondary : Color.orange)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Import your newest").font(.subheadline.weight(.semibold))
-                Picker("Import your newest", selection: Binding(get: { model.firstLimit }, set: { model.setFirstLimit($0) })) {
-                    ForEach(ShortcutBridge.firstLimits, id: \.self) { Text("\($0) texts").tag($0) }
+                Text("What to import").font(.subheadline.weight(.semibold))
+                HStack {
+                    Text("Newest texts")
+                    Spacer()
+                    Text("\(model.firstLimit)").monospacedDigit().foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                Slider(value: Binding(get: { Double(model.firstLimit) }, set: { model.setFirstLimit(Int($0)) }),
+                       in: Double(ShortcutBridge.firstLimitRange.lowerBound)...Double(ShortcutBridge.firstLimitRange.upperBound), step: 50)
+                Text("Going back at most").font(.subheadline)
+                Picker("Going back at most", selection: Binding(get: { model.firstDays }, set: { model.setFirstDays($0) })) {
+                    ForEach(ShortcutBridge.firstDayChoices, id: \.self) { d in
+                        Text(d == 7 ? "Week" : d == 365 ? "Year" : "\(d) days").tag(d)
+                    }
                 }
                 .pickerStyle(.segmented)
-                Text("Relay keeps 10 from each chat, on this iPhone. 300 reaches more chats; 150 is quicker.")
+                Text("Relay reads your newest \(model.firstLimit) texts from the last \(model.firstDays == 365 ? "year" : model.firstDays == 7 ? "week" : "\(model.firstDays) days"), whichever ends first, and keeps 10 from each chat, on this iPhone. More texts reach more chats but take longer. Later, Setup can import more in the background.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text("Shortcuts asks up to 4 times. Tap **Allow** or **Always Allow** each time; it asks only this once. The first three come right away. The last comes after Shortcuts reads your messages, which can take a while.")
