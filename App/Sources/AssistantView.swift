@@ -253,7 +253,9 @@ struct AssistantView: View {
             Text(c.name.isEmpty ? c.id : c.name).font(.headline)
             if c.isGroup { Image(systemName: "person.3").font(.caption) }
             Spacer()
-            if let d = c.lastMessageAt { Text(d, style: .relative).font(.caption).foregroundStyle(.secondary) }
+            if let d = c.lastMessageAt {
+                Text(d, format: .relative(presentation: .numeric, unitsStyle: .abbreviated)).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
