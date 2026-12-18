@@ -96,7 +96,7 @@ Every result has a status (`ok`, `sent` or `error`). An error says what went wro
 - Edits, unsends and deletes are caught within 30 minutes, or among your newest 150 texts when Relay opens.
 - Text only, in English: no images, attachments, reactions or voice notes.
 - A bare "reply" decides what to say, and can accept an invitation or propose a time you never gave.
-- Designed around brief conversations: the model's output is capped at 300 tokens (`maxTokens` in `RelayCore/Sources/RelayCore/Agent/OpenRouterClient.swift`), about 200 words, so a long reply (e.g. to a multi-paragraph HR message) could be cut off and fail to send.
+- Designed around brief conversations and speed: the model's output is capped at 300 tokens (`maxTokens` in `RelayCore/Sources/RelayCore/Agent/OpenRouterClient.swift`), about 200 words, to keep replies short and fast. A long reply (e.g. to a multi-paragraph HR message) could be cut off and fail to send.
 
 ## Repository
 
