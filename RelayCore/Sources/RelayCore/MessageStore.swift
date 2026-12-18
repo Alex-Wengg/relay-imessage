@@ -373,7 +373,17 @@ public final class MessageStore: @unchecked Sendable {
                     throw Database.DBError(message: "no outbox item \(outboxID)")
                 }
                 if row["status"]?.string == OutboxStatus.sent.rawValue { return }
-                let guid = messageGUID?.nonEmpty ?? "local:\(outboxID)"
+                // The sync can bring the text in before the Shortcut confirms it (two runs at
+                // once): then the synced copy is this text, and nothing more is stored.
+                let synced = messageGUID?.nonEmpty == nil ? try db.query("""
+                    SELECT guid FROM messages
+                    WHERE conversation_id = ? AND is_from_me = 1 AND guid NOT LIKE 'local:%' AND text = ?
+                      AND ABS(sent_at - ?) < ?
+                      AND guid NOT IN (SELECT message_guid FROM outbox WHERE message_guid IS NOT NULL)
+                    ORDER BY ABS(sent_at - ?) LIMIT 1
+                    """, [.text(conv), .text(text), .double(date.timeIntervalSince1970), .double(Self.reconcileWindow),
+                          .double(date.timeIntervalSince1970)]).first?["guid"]?.string : nil
+                let guid = messageGUID?.nonEmpty ?? synced ?? "local:\(outboxID)"
                 try db.run("UPDATE outbox SET status = 'sent', sent_at = ?, message_guid = ?, error = NULL WHERE id = ?",
                            [.double(date.timeIntervalSince1970), .text(guid), .text(outboxID)])
                 // A text to exact numbers belongs to no synced chat; the sync brings it in.

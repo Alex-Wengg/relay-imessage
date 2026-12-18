@@ -80,6 +80,19 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(try store.stats().messages, 2)
     }
 
+    func testATextSyncedBeforeItsConfirmIsStoredOnce() throws {
+        let store = try MessageStore.inMemory()
+        try store.importMessages([msg("a", "hi", at: 1_000)], source: "import")
+        let first = try store.enqueue(conversationID: "chat-1", text: "omw")
+        let second = try store.enqueue(conversationID: "chat-1", text: "omw")
+        // Another run's sync reads both texts in before either send is confirmed.
+        try store.importMessages([msg("g-1", "omw", fromMe: true, at: 1_010), msg("g-2", "omw", fromMe: true, at: 1_020)], source: "sync")
+        try store.markSent(outboxID: first.id, messageGUID: nil, at: Date(timeIntervalSince1970: 1_011))
+        try store.markSent(outboxID: second.id, messageGUID: nil, at: Date(timeIntervalSince1970: 1_021))
+        XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["hi", "omw", "omw"], "two texts, each once")
+        XCTAssertEqual(Set(try store.outbox(limit: 10).compactMap(\.messageGUID)), ["g-1", "g-2"])
+    }
+
     func testCursorIgnoresProvisionalRows() throws {
         let store = try MessageStore.inMemory()
         try store.importMessages([msg("a", "hi", at: 1_000)], source: "import")
