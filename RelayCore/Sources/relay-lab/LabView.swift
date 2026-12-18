@@ -65,15 +65,24 @@ struct ChatList: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(8)
+            Text(lab.mode == .reply ? "Unread · \(lab.shown.count)" : "All chats · \(lab.shown.count)")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.bottom, 6)
             Divider()
             list
         }
+        .onChange(of: lab.mode) { lab.keepSelectionShown() }
     }
 
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(lab.listed) { c in
+                if lab.shown.isEmpty {
+                    Text(lab.mode == .reply ? "No unread texts." : "No chats.")
+                        .foregroundStyle(.secondary).padding(12)
+                }
+                ForEach(lab.shown) { c in
                     Button { lab.select(c.id) } label: { row(c) }
                         .buttonStyle(.plain)
                         .background(lab.selected == c.id ? Color.accentColor.opacity(0.15) : .clear)

@@ -137,7 +137,16 @@ final class Lab: ObservableObject {
         await attempt(text, kind: kind, to: to)
     }
 
-    /// The chats whose newest text is from them: what "Reply to all" answers.
+    /// The list for the mode: unread chats (their text is the newest) to reply to, or every
+    /// chat to start a text in.
+    var shown: [Conversation] { mode == .reply ? waiting : listed }
+
+    /// After a mode switch, a selection the new list doesn't show moves to its first chat.
+    func keepSelectionShown() {
+        if !shown.contains(where: { $0.id == selected }) { select(shown.first?.id) }
+    }
+
+    /// The chats whose newest text is from them: unread, and what "Reply to all" answers.
     var waiting: [Conversation] {
         listed.filter { (try? store?.messages(conversationID: $0.id, limit: 1))??.last?.isFromMe == false }
     }

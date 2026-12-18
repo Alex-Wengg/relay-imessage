@@ -126,7 +126,8 @@ chats += [
         {"from": me, "text": "yea prob", "minutes_ago": 24990},
         {"from": "Jonathan Smith", "text": "bbq at mine saturday if ur free", "minutes_ago": 24980},
         {"from": me, "text": "will do", "minutes_ago": 24970},
-        {"from": "Jonathan Smith", "text": "cool lmk if ur bringing anyone", "minutes_ago": 24960}]},
+        {"from": "Jonathan Smith", "text": "cool lmk if ur bringing anyone", "minutes_ago": 24960},
+        {"from": me, "text": "will do, prob just me", "minutes_ago": 24950}]},
     # A friend you text in emoji runs. Spelled right, so she isn't step 4's casual pick.
     {"name": "Tia Brooks", "members": [person("Tia Brooks", "+15550100131")], "messages": [
         {"from": "Tia Brooks", "text": "did you see the video", "minutes_ago": 30000},
@@ -135,7 +136,8 @@ chats += [
         {"from": me, "text": "no way 💀💀💀", "minutes_ago": 29970},
         {"from": "Tia Brooks", "text": "love you", "minutes_ago": 29960},
         {"from": me, "text": "love you more 🥹❤️✨", "minutes_ago": 29950},
-        {"from": "Tia Brooks", "text": "are we still on for brunch?", "minutes_ago": 29940}]},
+        {"from": "Tia Brooks", "text": "are we still on for brunch?", "minutes_ago": 29940},
+        {"from": me, "text": "yes!! cant wait 🥹✨", "minutes_ago": 29930}]},
 ]
 
 CAP = 15  # the first sync's chat cap (ShortcutBridge.firstChats)
