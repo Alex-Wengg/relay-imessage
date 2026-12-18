@@ -302,8 +302,10 @@ public final class Agent {
             result.outcome = .sent
             result.message = outcome.sentText
             result.messageGUID = outcome.messageGUID
-            if result.conversation == nil, let id = outcome.conversationID {
-                result.conversation = try? store.conversation(id: id)
+            // The chat the text went to, which isn't always the one open: "tell chris…" with
+            // Jordan's chat open goes to Chris.
+            if let id = outcome.conversationID, let sentTo = try? store.conversation(id: id) {
+                result.conversation = sentTo
             }
             result.text = "Sent to \(result.conversation?.name ?? name): \(outcome.sentText ?? "")"
         } else {

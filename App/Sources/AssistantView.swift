@@ -237,10 +237,14 @@ struct AssistantView: View {
         }
         Task {
             let r = await agent.run(request: text, to: chat)
-            if inRow, let chat {
+            if inRow, let chat, r.conversation.map({ $0.id == chat.id }) ?? true {
                 answers[chat.id]?.result = r
                 if selected == chat.id { selected = nil }
-            } else { last = r }
+            } else {
+                // It went to another chat ("tell chris…" with Jordan's open): this one still waits.
+                if inRow, let chat, answers[chat.id]?.result == nil { answers[chat.id] = nil }
+                last = r
+            }
             busy = nil
             model.reload()
         }

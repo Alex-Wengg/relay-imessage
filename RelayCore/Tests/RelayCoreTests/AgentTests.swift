@@ -273,6 +273,15 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(model.calls[0][1].content!.contains(#"conversation_id "john""#))
     }
 
+    func testTheResultNamesTheChatTheTextWentTo() async throws {
+        let store = try makeStore()
+        let john = try XCTUnwrap(store.conversation(id: "john"))
+        let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("sam", "free at 7")])])
+        let result = await Agent(store: store, model: model, sender: FakeSender()).run(request: "tell sam I'm free at 7", to: john)
+        XCTAssertEqual(result.outcome, .sent)
+        XCTAssertEqual(result.conversation?.id, "sam", "John's chat was open, the text went to Sam")
+    }
+
     func testANewTextSaysSo() async throws {
         let store = try makeStore()
         let model = ScriptedModel([ModelResponse(text: nil, toolCalls: [sendCall("mom", "running late")])])
