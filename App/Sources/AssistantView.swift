@@ -1,22 +1,23 @@
 import RelayCore
 import SwiftUI
 
-/// Relay's two modes. Reactive: the chats waiting on you (their text is the newest), each
-/// with Reply. Proactive: every chat. In both, pick a chat and say what to send, or just
-/// say it and Relay finds the chat from your words. While sample chats are in, only they
-/// are listed.
+/// Relay's two modes. Reactive: the chats waiting on you (their text is the newest); skip
+/// one to answer it later. Proactive: every chat. In both, tap a chat to see its latest
+/// messages and pick it, then say what to send; or pick none and Relay finds the chat from
+/// your words. While sample chats are in, only they are listed.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
     enum Mode: String, CaseIterable { case reactive = "Reactive", proactive = "Proactive" }
     @State private var mode = Mode.reactive
-    /// Reactive: the chats replied to this session, with their text and what Relay did.
+    /// Reactive: the chats answered this session, with their text and what Relay did.
     @State private var answers: [String: Answer] = [:]
     /// The chat being run, or "" for a request with no chat picked.
     @State private var busy: String?
-    // Proactive
     @State private var selected: String?
     @State private var say = ""
     @State private var last: AgentResult?
+    /// Skipped chats, by the time of the text that was skipped: a newer text brings it back.
+    @AppStorage("relay.skipped") private var skippedJSON = "{}"
 
     struct Answer {
         var theirs: String
@@ -28,6 +29,8 @@ struct AssistantView: View {
         return samples.isEmpty ? model.conversations : samples
     }
     var waiting: [Conversation] { chats.filter { answers[$0.id] != nil || model.isWaiting($0) } }
+    var toAnswer: [Conversation] { waiting.filter { answers[$0.id] != nil || !isSkipped($0) } }
+    var later: [Conversation] { waiting.filter { answers[$0.id] == nil && isSkipped($0) } }
 
     var body: some View {
         Group {
@@ -59,34 +62,21 @@ struct AssistantView: View {
     // MARK: Reactive
 
     var reactive: some View {
-        List(waiting) { c in
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    header(c)
-                    pickMark(c)
+        List {
+            Section {
+                ForEach(toAnswer) { c in
+                    row(c, text: answers[c.id]?.theirs)
+                        .swipeActions { Button("Skip") { skip(c) }.tint(.orange) }
                 }
-                Text(answers[c.id]?.theirs ?? c.lastMessagePreview ?? "")
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                if let r = answers[c.id]?.result {
-                    ResultView(result: r) { draft in
-                        approve(draft) { answers[c.id]?.result = $0 }
-                    } cancel: {
-                        answers[c.id]?.result = nil
-                    }
-                } else if busy == c.id {
-                    ProgressView().frame(maxWidth: .infinity, alignment: .trailing)
-                } else {
-                    HStack {
-                        Spacer()
-                        Button("Reply") { reply(c) }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(busy != nil || !model.hasKey)
+            }
+            if !later.isEmpty {
+                Section("Later") {
+                    ForEach(later) { c in
+                        row(c)
+                            .swipeActions { Button("Back") { unskip(c) }.tint(.blue) }
                     }
                 }
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-            .onTapGesture { pick(c) }
         }
         .overlay {
             if waiting.isEmpty {
@@ -97,16 +87,30 @@ struct AssistantView: View {
         .refreshable { model.reload() }
     }
 
-    func reply(_ c: Conversation) {
-        guard let agent = model.makeAgent() else { return }
-        answers[c.id] = Answer(theirs: c.lastMessagePreview ?? "")
-        busy = c.id
-        Task {
-            let r = await agent.run(request: "reply", to: c)
-            answers[c.id]?.result = r
-            busy = nil
-            model.reload()
-        }
+    var skipped: [String: Double] {
+        (try? JSONDecoder().decode([String: Double].self, from: Data(skippedJSON.utf8))) ?? [:]
+    }
+
+    func isSkipped(_ c: Conversation) -> Bool {
+        guard let at = skipped[c.id] else { return false }
+        return (c.lastMessageAt?.timeIntervalSince1970 ?? 0) <= at
+    }
+
+    func skip(_ c: Conversation) {
+        var s = skipped
+        s[c.id] = c.lastMessageAt?.timeIntervalSince1970 ?? 0
+        save(s)
+        if selected == c.id { selected = nil }
+    }
+
+    func unskip(_ c: Conversation) {
+        var s = skipped
+        s[c.id] = nil
+        save(s)
+    }
+
+    func save(_ s: [String: Double]) {
+        skippedJSON = (try? String(decoding: JSONEncoder().encode(s), as: UTF8.self)) ?? "{}"
     }
 
     // MARK: Proactive
@@ -114,20 +118,63 @@ struct AssistantView: View {
     var selectedChat: Conversation? { chats.first { $0.id == selected } }
 
     var proactive: some View {
-        List(chats) { c in
-            Button { pick(c) } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        header(c)
-                        Text(c.lastMessagePreview ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    pickMark(c)
-                }
+        List(chats) { c in row(c) }
+            .overlay { if chats.isEmpty { ContentUnavailableView("No chats yet", systemImage: "tray") } }
+            .refreshable { model.reload() }
+    }
+
+    // MARK: A chat: its newest text, or its latest messages once picked
+
+    func row(_ c: Conversation, text: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                header(c)
+                pickMark(c)
             }
-            .tint(.primary)
+            if selected == c.id {
+                preview(c)
+                if mode == .reactive, answers[c.id] == nil, !isSkipped(c) {
+                    HStack {
+                        Spacer()
+                        Button("Skip for now") { skip(c) }.buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
+            } else {
+                Text(text ?? c.lastMessagePreview ?? "")
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(mode == .reactive ? 3 : 1)
+            }
+            if let r = answers[c.id]?.result {
+                ResultView(result: r) { draft in
+                    approve(draft) { answers[c.id]?.result = $0 }
+                } cancel: {
+                    answers[c.id]?.result = nil
+                }
+            } else if busy == c.id {
+                ProgressView().frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
-        .overlay { if chats.isEmpty { ContentUnavailableView("No chats yet", systemImage: "tray") } }
-        .refreshable { model.reload() }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { pick(c) }
+    }
+
+    /// The chat's latest messages, as Messages shows them.
+    func preview(_ c: Conversation) -> some View {
+        let messages = (try? model.store.messages(conversationID: c.id, limit: 8)) ?? []
+        return VStack(spacing: 4) {
+            ForEach(messages) { m in
+                VStack(alignment: m.isFromMe ? .trailing : .leading, spacing: 1) {
+                    if c.isGroup && !m.isFromMe {
+                        Text(m.senderLabel).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Text(m.text)
+                        .font(.subheadline)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(m.isFromMe ? Color.blue.opacity(0.2) : Color.gray.opacity(0.15), in: .rect(cornerRadius: 12))
+                }
+                .frame(maxWidth: .infinity, alignment: m.isFromMe ? .trailing : .leading)
+            }
+        }
     }
 
     // MARK: The bar: say what to send, to the picked chat or to whoever your words name
@@ -179,7 +226,10 @@ struct AssistantView: View {
         }
         Task {
             let r = await agent.run(request: text, to: chat)
-            if inRow, let chat { answers[chat.id]?.result = r } else { last = r }
+            if inRow, let chat {
+                answers[chat.id]?.result = r
+                if selected == chat.id { selected = nil }
+            } else { last = r }
             busy = nil
             model.reload()
         }
