@@ -217,7 +217,11 @@ final class AppModel: ObservableObject {
     /// messages were read and saved. Seen live: each step tells Relay as it happens.
     enum Stage { case waiting, active, done, failed }
     func firstRunStages() -> [(String, Stage)] {
-        guard let start = firstRunStartedAt?.addingTimeInterval(-2) else { return [] }
+        // Before Start: the same list, greyed out, so what's coming is clear.
+        guard let start = firstRunStartedAt?.addingTimeInterval(-2) else {
+            return [("Shortcuts started", .waiting), ("Sending you a test text (ask 1 of 3)", .waiting),
+                    ("Reading your messages (asks 2 and 3 of 3)", .waiting)]
+        }
         let ran = (lastRunAt ?? .distantPast) >= start
         let reading = (lastWindowAt ?? .distantPast) >= start
         let saved = (lastImportAt ?? .distantPast) >= start
