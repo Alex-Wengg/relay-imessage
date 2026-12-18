@@ -93,7 +93,7 @@ Every result has a status (`ok`, `sent` or `error`). An error says what went wro
 - Sync runs only when an automation fires. A text in a chat with hidden notifications arrives at the next sync.
 - Shortcuts gives no conversation ID, so chats are told apart by display name. A renamed group chat starts a new chat.
 - Shortcuts has no "sent by me" flag and gives no sender for a number that isn't in Contacts, so texts from such a number read as yours ("You:"). Short-code chats (3 to 6 digits) are taken as theirs.
-- Edits and unsends are always caught (iMessage allows them only within 15 and 2 minutes; every sync re-reads the last 30). A deleted text is caught only if it's from the last 30 minutes, or among your newest 150 texts when Relay opens; an older deleted text stays in Relay.
+- Edits, unsends and deletes are caught when a sync runs within 30 minutes of the text being sent (iMessage allows edits within 15 minutes and unsends within 2), or among your newest 150 texts when Relay opens; anything older stays as it was. Unit-tested, but not yet tested in production.
 - Text only, in English: no images, attachments, reactions or voice notes.
 - A bare "reply" decides what to say, and can accept an invitation or propose a time you never gave.
 - Designed around brief conversations and speed: the model's output is capped at 300 tokens (`maxTokens` in `RelayCore/Sources/RelayCore/Agent/OpenRouterClient.swift`), about 200 words, to keep replies short and fast. A long reply (e.g. to a multi-paragraph HR message) could be cut off and fail to send.
