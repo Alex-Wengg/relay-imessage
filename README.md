@@ -56,16 +56,16 @@ Nothing in the shortcut talks to the network.
 2. One prompt goes to the model: the request, plus that chat's last 15 messages and names. The model has three tools, `search_conversations`, `read_conversation` and `send_message`. Usually it calls `send_message` once.
 3. Relay hands the text to the shortcut, which sends it. With Relay in the background (the glasses case), a local notification fires the shortcut's automation, and nothing comes on screen. With Relay on screen, Relay runs the shortcut directly: Shortcuts opens for a moment and comes back.
 
-There are two ways to ask:
+The Assistant has two modes at the top:
 
-- **Reactive:** **Chats › Unread** lists the chats waiting on you (their text is the newest). Open one and tap **Reply**, or say what to answer.
-- **Proactive:** **Chats › All** lists every chat; open one and say what to send. Or type a request in **Assistant** ("ask johnny where the pizza place is"), and Relay finds the chat from your words.
+- **Reactive** lists the chats waiting on you (their text is the newest), each with **Reply**.
+- **Proactive** lists every chat. Pick one and say what to send, or pick none and just say it ("ask johnny where the pizza place is"): Relay finds the chat from your words.
 
 Under each result the app shows the time from request to sent text, and how many model calls it took.
 
 ### Sample chats
 
-**Setup › Diagnostics › Add sample chats** adds the lab's 18 made-up chats. Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. While they're in, Chats lists only them. They never move the sync cursor, and **Remove sample chats** takes them out.
+**Setup › Diagnostics › Add sample chats** adds the lab's 18 made-up chats. Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. While they're in, Relay lists only them. They never move the sync cursor, and **Remove sample chats** takes them out.
 
 ## Privacy
 
@@ -102,7 +102,7 @@ Under each result the app shows the time from request to sent text, and how many
 
 | Path | What |
 |---|---|
-| `App/` | The iPhone app: setup, the request screen, Setup and Diagnostics, the App Intents the shortcut calls, sending. |
+| `App/` | The iPhone app: setup, the Assistant (Reactive and Proactive), Setup and Diagnostics, the App Intents the shortcut calls, sending. |
 | `RelayCore/` | Swift package: the message store, sync windows, import parsing, the agent, chat resolution, OpenRouter client. |
 | `RelayCore/Sources/relay-lab/` | The Mac lab for judging replies on made-up chats. |
 | `RelayCore/Fixtures/` | The made-up chats (`make_mock_payloads.py` writes `mock_payloads.json`). |

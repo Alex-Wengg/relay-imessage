@@ -1,79 +1,183 @@
 import RelayCore
 import SwiftUI
 
-/// One request in, one text out. The text is sent at once; a person who is only in a
-/// group chat comes back as a draft to approve.
+/// Relay's two modes. Reactive: the chats waiting on you (their text is the newest), each
+/// with Reply. Proactive: every chat; pick one and say what to send, or just say it and
+/// Relay finds the chat from your words. While sample chats are in, only they are listed.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
-    @State private var request = ""
-    @State private var running = false
-    @State private var turns: [Turn] = []
+    enum Mode: String, CaseIterable { case reactive = "Reactive", proactive = "Proactive" }
+    @State private var mode = Mode.reactive
+    /// Reactive: the chats replied to this session, with their text and what Relay did.
+    @State private var answers: [String: Answer] = [:]
+    /// The chat being run, or "" for a request with no chat picked.
+    @State private var busy: String?
+    // Proactive
+    @State private var selected: String?
+    @State private var say = ""
+    @State private var last: AgentResult?
 
-    struct Turn: Identifiable {
-        let id = UUID()
-        var request: String
+    struct Answer {
+        var theirs: String
         var result: AgentResult?
     }
 
+    var chats: [Conversation] {
+        let samples = model.conversations.filter { $0.id.hasPrefix(SampleChats.prefix) }
+        return samples.isEmpty ? model.conversations : samples
+    }
+    var waiting: [Conversation] { chats.filter { answers[$0.id] != nil || model.isWaiting($0) } }
+
     var body: some View {
-        List {
-            if !model.hasKey {
-                Text("Add an OpenRouter key in Setup first.").foregroundStyle(.secondary)
+        Group {
+            switch mode {
+            case .reactive: reactive
+            case .proactive: proactive
             }
-            ForEach($turns) { $turn in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(turn.request).font(.headline)
-                    if let r = turn.result {
-                        ResultView(result: r) { draft in
-                            Task {
-                                guard let agent = model.makeAgent() else { return }
-                                turn.result = await agent.approve(draft)
-                                model.reload()
-                            }
-                        } cancel: {
-                            turn.result?.outcome = .reply
-                            turn.result?.text = "Not sent."
-                            turn.result?.draft = nil
-                        }
-                    } else {
-                        ProgressView()
+        }
+        .safeAreaInset(edge: .top) {
+            if !model.hasKey {
+                Text("Add an OpenRouter key in Setup first.").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Mode", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 240)
+            }
+        }
+        .navigationTitle("Relay")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: Reactive
+
+    var reactive: some View {
+        List(waiting) { c in
+            VStack(alignment: .leading, spacing: 6) {
+                header(c)
+                Text(answers[c.id]?.theirs ?? c.lastMessagePreview ?? "")
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                if let r = answers[c.id]?.result {
+                    ResultView(result: r) { draft in
+                        approve(draft) { answers[c.id]?.result = $0 }
+                    } cancel: {
+                        answers[c.id]?.result = nil
+                    }
+                } else if busy == c.id {
+                    ProgressView().frame(maxWidth: .infinity, alignment: .trailing)
+                } else {
+                    HStack {
+                        Spacer()
+                        Button("Reply") { reply(c) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(busy != nil || !model.hasKey)
                     }
                 }
-                .padding(.vertical, 4)
             }
+            .padding(.vertical, 4)
         }
         .overlay {
-            if turns.isEmpty {
-                ContentUnavailableView("Tell Relay what to send", systemImage: "text.bubble",
-                                       description: Text("For example: \"tell mom I'm running 10 minutes late\"."))
+            if waiting.isEmpty {
+                ContentUnavailableView("No unread texts", systemImage: "tray",
+                                       description: Text("Chats waiting on your reply show up here."))
             }
         }
+        .refreshable { model.reload() }
+    }
+
+    func reply(_ c: Conversation) {
+        guard let agent = model.makeAgent() else { return }
+        answers[c.id] = Answer(theirs: c.lastMessagePreview ?? "")
+        busy = c.id
+        Task {
+            let r = await agent.run(request: "reply", to: c)
+            answers[c.id]?.result = r
+            busy = nil
+            model.reload()
+        }
+    }
+
+    // MARK: Proactive
+
+    var selectedChat: Conversation? { chats.first { $0.id == selected } }
+
+    var proactive: some View {
+        List(chats) { c in
+            Button {
+                selected = selected == c.id ? nil : c.id
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        header(c)
+                        Text(c.lastMessagePreview ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Image(systemName: selected == c.id ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected == c.id ? Color.accentColor : .secondary)
+                }
+            }
+            .tint(.primary)
+        }
+        .overlay { if chats.isEmpty { ContentUnavailableView("No chats yet", systemImage: "tray") } }
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                TextField("Tell Relay what to send", text: $request, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
-                    .onSubmit(run)
-                Button(action: run) { Image(systemName: "arrow.up.circle.fill").font(.title) }
-                    .disabled(request.trimmingCharacters(in: .whitespaces).isEmpty || running || !model.hasKey)
+            VStack(alignment: .leading, spacing: 8) {
+                if busy == "" {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if let last {
+                    ResultView(result: last) { draft in
+                        approve(draft) { self.last = $0 }
+                    } cancel: {
+                        self.last = nil
+                    }
+                }
+                HStack {
+                    TextField(selectedChat.map { "What to say to \($0.name)" } ?? "Tell Relay what to send, e.g. ask johnny…",
+                              text: $say, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...4)
+                        .onSubmit(send)
+                    Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title) }
+                        .disabled(say.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || !model.hasKey)
+                }
             }
             .padding()
             .background(.bar)
         }
-        .navigationTitle("Relay")
+        .refreshable { model.reload() }
     }
 
-    func run() {
-        let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let agent = model.makeAgent() else { return }
-        request = ""
-        running = true
-        let turn = Turn(request: text)
-        turns.append(turn)
+    func send() {
+        let text = say.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, busy == nil, let agent = model.makeAgent() else { return }
+        say = ""
+        last = nil
+        busy = ""
+        let chat = selectedChat
         Task {
-            let result = await agent.run(request: text)
-            if let i = turns.firstIndex(where: { $0.id == turn.id }) { turns[i].result = result }
-            running = false
+            last = await agent.run(request: text, to: chat)
+            busy = nil
+            model.reload()
+        }
+    }
+
+    // MARK: Shared
+
+    func header(_ c: Conversation) -> some View {
+        HStack {
+            Text(c.name.isEmpty ? c.id : c.name).font(.headline)
+            if c.isGroup { Image(systemName: "person.3").font(.caption) }
+            Spacer()
+            if let d = c.lastMessageAt { Text(d, style: .relative).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    func approve(_ draft: Draft, then done: @escaping (AgentResult) -> Void) {
+        guard let agent = model.makeAgent() else { return }
+        Task {
+            done(await agent.approve(draft))
             model.reload()
         }
     }

@@ -30,7 +30,6 @@ struct RootView: View {
     var body: some View {
         TabView {
             Tab("Assistant", systemImage: "sparkles") { NavigationStack { AssistantView() } }
-            Tab("Chats", systemImage: "bubble.left.and.bubble.right") { NavigationStack { ChatsView() } }
             Tab("Setup", systemImage: "checklist") { NavigationStack { SetupView() } }
         }
         .fullScreenCover(isPresented: Binding(get: { !model.onboarded }, set: { model.onboarded = !$0 })) {
@@ -431,134 +430,9 @@ struct DiagnosticsView: View {
             } footer: {
                 Text(model.ownerHandle.isEmpty
                      ? "Finish setup first: sample chats text your own number."
-                     : "18 made-up chats to try Relay on. Every member is you, so a text Relay sends to one comes to your own number. While they're in, Chats shows only them.")
+                     : "18 made-up chats to try Relay on. Every member is you, so a text Relay sends to one comes to your own number. While they're in, Relay lists only them.")
             }
         }
         .navigationTitle("Diagnostics")
-    }
-}
-
-/// Reactive: the chats waiting on you (their text is the newest), to reply to. Proactive:
-/// every chat, to start a text in. While sample chats are in, only they are listed.
-struct ChatsView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var unread = true
-
-    var shown: [Conversation] {
-        let samples = model.conversations.filter { $0.id.hasPrefix(SampleChats.prefix) }
-        let all = samples.isEmpty ? model.conversations : samples
-        return unread ? all.filter(model.isWaiting) : all
-    }
-
-    var body: some View {
-        List(shown) { c in
-            NavigationLink {
-                ConversationView(conversation: c)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(c.name.isEmpty ? c.id : c.name).font(.headline)
-                        if c.isGroup { Image(systemName: "person.3").font(.caption) }
-                        Spacer()
-                        if let d = c.lastMessageAt { Text(d, style: .relative).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Text(c.lastMessagePreview ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-        }
-        .overlay {
-            if shown.isEmpty {
-                ContentUnavailableView(unread ? "No unread texts" : "No messages yet", systemImage: "tray")
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Chats", selection: $unread) {
-                    Text("Unread").tag(true)
-                    Text("All").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 200)
-            }
-        }
-        .navigationTitle("Chats")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable { model.reload() }
-    }
-}
-
-/// A chat, with Relay at the bottom: Reply when their text is the newest, or say what
-/// to send and Relay writes it for this chat.
-struct ConversationView: View {
-    @EnvironmentObject var model: AppModel
-    let conversation: Conversation
-    @State private var messages: [Message] = []
-    @State private var say = ""
-    @State private var running = false
-    @State private var result: AgentResult?
-
-    var waiting: Bool { messages.last.map { !$0.isFromMe } ?? false }
-    var request: String { say.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? (waiting ? "reply" : "") }
-
-    var body: some View {
-        List(messages) { m in
-            VStack(alignment: m.isFromMe ? .trailing : .leading, spacing: 2) {
-                Text(m.senderLabel).font(.caption).foregroundStyle(.secondary)
-                Text(m.text)
-                    .padding(8)
-                    .background(m.isFromMe ? Color.blue.opacity(0.2) : Color.gray.opacity(0.15), in: .rect(cornerRadius: 10))
-                Text(m.date, format: .dateTime.month().day().hour().minute()).font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: m.isFromMe ? .trailing : .leading)
-            .listRowSeparator(.hidden)
-        }
-        .listStyle(.plain)
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                if running {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if let result {
-                    ResultView(result: result) { draft in
-                        Task { await finish(model.makeAgent()?.approve(draft)) }
-                    } cancel: {
-                        self.result = nil
-                    }
-                }
-                HStack {
-                    TextField(waiting ? "Reply, or say what to send" : "What to say, e.g. I'm running late",
-                              text: $say, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(1...4)
-                    Button(say.trimmingCharacters(in: .whitespaces).isEmpty ? "Reply" : "Send", action: run)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(request.isEmpty || running || !model.hasKey)
-                }
-            }
-            .padding()
-            .background(.bar)
-        }
-        .navigationTitle(conversation.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { load() }
-    }
-
-    func load() {
-        messages = ((try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? [])
-    }
-
-    func run() {
-        let text = request
-        guard !text.isEmpty, let agent = model.makeAgent() else { return }
-        say = ""
-        running = true
-        result = nil
-        Task { await finish(await agent.run(request: text, to: conversation)) }
-    }
-
-    func finish(_ r: AgentResult?) async {
-        result = r
-        running = false
-        load()
-        model.reload()
     }
 }
