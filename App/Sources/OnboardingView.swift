@@ -137,7 +137,7 @@ struct OnboardingView: View {
 
         case .automate:
             Header(number: 3, title: "Let it run on its own",
-                   text: "Two automations keep Relay up to date and send the texts you approve, without opening Shortcuts.")
+                   text: "Two automations keep Relay up to date and send the texts Relay writes, without opening Shortcuts.")
             if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
             Instruction(items: ["Tap **Open Shortcut** below. It opens **Relay Messages** in Shortcuts.",
                                 "At the top are its two automations. For each, turn **Enabled** on and **Confirm Before Run** off.",

@@ -55,7 +55,6 @@ public struct AgentResult: Sendable {
     public var message: String?
     public var draft: Draft?
     public var conversation: Conversation?
-    /// Casual or professional, for the chat the text is for.
     public var messageGUID: String?
     public var trace: [ToolTraceEntry] = []
     public var timings = AgentTimings()

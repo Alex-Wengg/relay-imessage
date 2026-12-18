@@ -1,8 +1,8 @@
 import RelayCore
 import SwiftUI
 
-/// One request in, one text out. Short texts to a clearly named chat are sent at once;
-/// anything else comes back as a draft to approve.
+/// One request in, one text out. The text is sent at once; a person who is only in a
+/// group chat comes back as a draft to approve.
 struct AssistantView: View {
     @EnvironmentObject var model: AppModel
     @State private var request = ""

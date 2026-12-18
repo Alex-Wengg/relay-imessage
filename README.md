@@ -1,0 +1,108 @@
+# Relay
+
+Relay is an iPhone app that lets an AI read and send your iMessages. You say what to send ("tell mom I'm running late", "reply to Sam"), and Relay finds the chat, writes the text in the way you write in that chat, and sends it. Your messages are kept in a database on the iPhone. Apple gives apps no access to Messages, so Relay reads and sends through one Apple Shortcut.
+
+**Tested on:** iPhone 17 Pro Max, iOS 27.3. Built with Xcode 27.0 on macOS 27.0. The deployment target is iOS 26.0, but no iOS 26 device was tested.
+
+## Setup
+
+You start with only the app installed. Each setup step checks itself, and says what to do when the check fails.
+
+1. **Add the Relay Messages shortcut.** The shortcut is bundled in the app. Tap **Add Shortcut**, add it in Shortcuts, and come back.
+2. **Allow reading and sending.** Enter your phone number, pick how far back to import (30 days by default), and tap **Start**. Shortcuts opens once. It asks to share your messages with Relay and to send a text; tap **Always Allow** each time. The first run imports your newest chats and texts you once, so every permission prompt comes up now and never again. Then it returns to Relay.
+3. **Let it run on its own.** Tap **Open Shortcut**. For each of its two automations, turn **Enabled** on, and turn **Confirm Before Run** and **Notify** off. Then tap **Test** and lock your phone. iOS runs the automation only while Relay isn't on screen. When you come back, Relay says whether it ran.
+
+After setup, the **Setup** tab shows every requirement with a live check and one fix for it: the shortcut (imported, and only one copy), the automations, notifications, and the model key. **Run setup again** starts over.
+
+The demo build carries an OpenRouter key, so a tester needs no key of their own. A key typed in Setup replaces it. Setup also picks the model: DeepSeek V4.1 Flash (the default) or Inkling 2 Small.
+
+### Building from source
+
+```sh
+brew install xcodegen
+echo 'OPENROUTER_KEY = sk-or-...' > Secrets.xcconfig   # optional, git-ignored
+xcodegen generate
+open Relay.xcodeproj                                    # set your team, run on an iPhone
+```
+
+Shortcuts automations don't run in the Simulator, so use a real iPhone. If you change the shortcut, rebuild and re-sign it with `python3 Shortcut/build_shortcut.py`. This needs macOS's `shortcuts sign`.
+
+## The shortcut
+
+`Shortcut/Relay Messages.shortcut` (built by `Shortcut/build_shortcut.py`) does two jobs:
+
+- **Send.** It asks Relay for a text waiting to go out, sends it with Messages' Send Message action, and tells Relay it was sent.
+- **Sync.** It asks Relay which dates to read, runs Find Messages for that window, and hands every message to Relay in one call as plain fields: GUID, text, date, sender, chat, and members the first time a chat comes up.
+
+It ships with two automations:
+
+- "A notification from Messages or Relay arrives": a new text came in, or Relay has a text to send.
+- "Messages or Relay is opened": catches texts you typed yourself.
+
+Nothing in the shortcut talks to the network.
+
+## How it works
+
+**Sync.** Relay decides each sync window. Every message's Messages GUID is its primary key, so a repeat is dropped and counted as a duplicate.
+
+- **First import:** the 15 newest chats, 10 messages each, from the last 30 days. Shortcuts is slow, and a big import heats the phone.
+- **Later syncs:** everything since the newest stored message, re-reading 5 minutes back so texts with late timestamps aren't missed.
+- **Older chats:** if you picked a longer range, they fill in a batch per run.
+- **Your own sends:** a text Relay sends is stored right away, so the next request already sees it. If the shortcut didn't report the text's GUID, the next sync swaps the real one in instead of storing it twice.
+
+**A request.**
+
+1. Relay works out the chat on the iPhone, with no model call. It goes by names, members, nicknames, relationship words ("mom"), group words ("the work chat") and one-letter typos.
+2. One prompt goes to the model: the request, plus that chat's last 15 messages and names. The model has three tools, `search_conversations`, `read_conversation` and `send_message`. Usually it calls `send_message` once.
+3. Relay hands the text to the shortcut, which sends it. With Relay in the background (the glasses case), a local notification fires the shortcut's automation, and nothing comes on screen. With Relay on screen, Relay runs the shortcut directly: Shortcuts opens for a moment and comes back.
+
+Under each result the app shows the time from request to sent text, and how many model calls it took.
+
+## Privacy
+
+- **On the iPhone:** messages and participant info (names, numbers) are kept in one SQLite file inside Relay's sandbox. There's no Relay server, account or analytics.
+- **To the model:** writing a text sends the request and the chat's recent messages to OpenRouter. Every request requires zero data retention and no prompt collection (`zdr: true`, `data_collection: deny`). Messages are processed there, never stored.
+- **Logs:** Relay logs counts, keys and statuses only, never message text or names. The Diagnostics screen (sync counts, shortcut runs) stays on the iPhone.
+- **Notifications:** the one Relay posts to trigger a send says only "Sending your text…".
+
+## Design decisions and trade-offs
+
+- **Shortcuts is the only bridge.** It is Apple's only supported way for an app to read and send iMessages, and nothing has to run on a Mac. The cost: Relay depends on the user's automations being on, and a send from the open app flashes Shortcuts.
+- **Small first import.** Fifteen chats is enough for the people you text most, and setup stays fast. Other chats come in when they get a new text, or as the import range fills in.
+- **Permissions up front.** The first run sends one text to yourself as well as importing, so the send prompt comes up during setup, not halfway through your first real request.
+- **The chat is found on the device.** Finding it without a model call keeps a request to one model call, for speed.
+- **Voice from the chat itself.** Each chat's own recent texts show how you write there. When you haven't texted in a chat, the model goes by the other person's texts, and leans professional when they don't make it clearly casual.
+  - An earlier build had a setup step that wrote two voice guides, casual and professional, from two chats it picked. Side by side with and without the guides, the guides made replies worse: they repeated stock phrases ("will do" in 5 of 7 casual chats) and copied lines from one formal chat into another. On a real phone, the step picked a family chat as the "professional" one. So it was removed.
+- **Every text sends.** Approval is optional in the brief, so Relay sends without asking. The one exception: if the person you named is only in a group chat with you, Relay asks before sending to the group.
+- **Replies judged by hand.** `relay-lab`, a Mac app, runs the same agent on 18 made-up chats. Its patterns come from real chats, with no real names, numbers or companies. You pick a chat, ask for a reply or a new text, and read what it writes.
+
+## Limitations
+
+- iOS 27.3 doesn't run the "notification from Relay" automation while Relay is on screen. Sends from the open app go through Shortcuts for a moment.
+- Sync runs only when an automation fires: a Messages notification, or opening Messages or Relay. A text in a chat whose notifications are hidden arrives at the next sync.
+- Shortcuts keeps both copies when the shortcut is added twice. Relay runs it by its exact name and warns when there's more than one.
+- Shortcuts' message type has no "sent by me" flag. Relay recognizes your texts by your number (entered in setup) and their sender field.
+- Text only, in English. No images, attachments, reactions or voice notes; that matches the brief's scope.
+- Known reply problems:
+  - A bare "reply" can accept an invitation on your behalf.
+  - A first text to a formal contact can read generic (an opening "Hi <name>," or an em dash).
+  - Sometimes a reply reuses wording from earlier in the chat.
+- The OpenRouter key is built into the demo build, so the build isn't fit to distribute.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `App/` | The iPhone app: setup, the request screen, Setup and Diagnostics, the App Intents the shortcut calls, sending. |
+| `RelayCore/` | Swift package: the message store, sync windows, import parsing, the agent, chat resolution, OpenRouter client. |
+| `RelayCore/Sources/relay-lab/` | The Mac lab for judging replies on made-up chats. |
+| `RelayCore/Fixtures/` | The made-up chats (`make_mock_payloads.py` writes `mock_payloads.json`). |
+| `Shortcut/` | The shortcut and the script that builds and signs it. |
+
+```sh
+cd RelayCore
+swift test                                       # 73 tests
+swift build -c release --product relay-lab && .build/release/relay-lab
+```
+
+The lab needs an OpenRouter key in `~/.config/relay-openrouter-key`.
