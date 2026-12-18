@@ -16,6 +16,7 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if step != .welcome { nav }
             if step != .welcome && step != .done {
                 ProgressView(value: Double(step.rawValue), total: Double(Step.allCases.count - 2))
                     .padding(.horizontal).padding(.top)
@@ -39,6 +40,28 @@ struct OnboardingView: View {
             // Setup left half done (Relay closed or updated): pick up where it stopped.
             if step == .welcome, model.lastImportAt != nil, model.shortcutUpToDate { step = .automate }
         }
+    }
+
+    /// Back and Next on every step: Next moves on without the step being done, so a step
+    /// can be left for later and come back to.
+    var nav: some View {
+        HStack {
+            Button {
+                leftToAdd = false
+                step = Step(rawValue: step.rawValue - 1) ?? .welcome
+            } label: {
+                Label("Back", systemImage: "chevron.left")
+            }
+            Spacer()
+            if step != .done {
+                Button {
+                    step = Step(rawValue: step.rawValue + 1) ?? .done
+                } label: {
+                    HStack(spacing: 4) { Text("Next"); Image(systemName: "chevron.right") }
+                }
+            }
+        }
+        .padding(.horizontal).padding(.top, 8)
     }
 
     /// Step 2 needs your own number: the test text to it is what front-loads the
