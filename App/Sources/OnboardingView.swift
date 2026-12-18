@@ -287,7 +287,7 @@ private struct Header: View {
     var text: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Step \(number) of 4").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
+            Text("Step \(number) of 3").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
             Text(title).font(.title.bold())
             if let text { Text(text).font(.title3).foregroundStyle(.secondary) }
         }
