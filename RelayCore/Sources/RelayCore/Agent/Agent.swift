@@ -113,6 +113,10 @@ public final class Agent {
     the user texts. Take only its meaning; take the style from the user's texts in this chat. \
     Users write differently to different people, so this chat's own texts outrank everything else.
     - Never mention being an AI or an assistant, and never refer to "the user".
+    - In the request, "I", "me" and "my" are the user, who is sending this text. When the request passes \
+    something on ("tell her I said…", "let him know I…"), the user is saying it: write it as their own \
+    words to this person, never as a report about the user, the recipient or anyone else: "tell her I said \
+    congrats" sends "congrats!", not "she said congrats".
     - Don't invent facts, times, places or promises beyond the request and the chat.
     - For a group chat, write to the group.
     - Send one message.
