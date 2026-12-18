@@ -240,7 +240,10 @@ final class AppModel: ObservableObject {
         case nil: break
         default: stages.append(("Sending you a test text (ask 2 of 4)", ran ? .active : .waiting))
         }
-        stages.append((saved ? "Messages read" : "Reading your messages (ask 3 of 4)", saved ? .done : reading ? .active : .waiting))
+        // Shortcuts came back with an error or a stop before saving: the read failed.
+        let stopped: Bool = switch syncCallback { case .failed, .cancelled: true; default: false }
+        stages.append((saved ? "Messages read" : stopped ? "Reading stopped" : "Reading your messages (ask 3 of 4)",
+                       saved ? .done : stopped ? .failed : reading ? .active : .waiting))
         stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats" : "Saving them to Relay (ask 4 of 4)",
                        saved ? .done : .waiting))
         return stages

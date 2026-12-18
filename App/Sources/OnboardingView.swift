@@ -126,7 +126,7 @@ struct OnboardingView: View {
             // One checklist from Start to the end: each line ticks off as it happens, and
             // stays ticked once the import is done.
             FirstRunProgress(stages: model.firstRunStages(), started: model.firstRunStartedAt != nil,
-                             saved: model.syncCallback == .success || model.firstRunSaved) { model.openShortcutsApp() }
+                             finished: model.syncCallback != .none || model.firstRunSaved) { model.openShortcutsApp() }
             switch model.syncCallback {
             case .success:
                 if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
@@ -242,7 +242,8 @@ struct OnboardingView: View {
 private struct FirstRunProgress: View {
     let stages: [(String, AppModel.Stage)]
     let started: Bool
-    let saved: Bool
+    /// Shortcuts came back (done or failed), or the messages are saved: stop saying it's working.
+    let finished: Bool
     let openShortcuts: () -> Void
 
     var body: some View {
@@ -258,7 +259,7 @@ private struct FirstRunProgress: View {
                     Text(s.0).foregroundStyle(s.1 == .waiting ? .secondary : .primary)
                 }
             }
-            if started, !saved {
+            if started, !finished {
                 Text("Shortcuts is still working, or waiting for you to tap **Always Allow**. Relay comes back by itself when it's done.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Button("Back to Shortcuts", action: openShortcuts).buttonStyle(.bordered)

@@ -146,7 +146,7 @@ add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=sync_block
 comment("Sync: Relay says which dates to read. The first time, your chats from the last 30 days, a few texts "
         "from each, of which Relay keeps 10 per chat; after that, only what's new. Each message becomes a few plain "
         "fields, saved on this iPhone.")
-VERSION = "11"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
+VERSION = "12"  # ShortcutBridge.shortcutVersion: bump both when the Shortcut changes
 # Copies of this shortcut: adding it twice keeps both ("Relay Messages", or "Relay Messages 1"),
 # each with its own automations. The count stays in here: Relay gets one fixed word, so
 # Shortcuts doesn't ask to share the user's list of shortcuts with Relay.
@@ -206,7 +206,7 @@ limit = text(out(wdict, "Dictionary", key("limit")))
 by_chat = uid()
 add("is.workflow.actions.conditional", UUID=uid(), GroupingIdentifier=by_chat, WFControlFlowMode=0,
     WFCondition=4, WFConditionalActionString="1",
-    WFInput={"Type": "Variable", "Variable": attachment(out(wdict, "Dictionary", key("byChat")))})
+    WFInput={"Type": "Variable", "Variable": attachment(out(wdict, "Dictionary", key("byChat"), as_(TEXT)))})  # as text, or the value is dropped
 # Setup: chat by chat. Find Messages can't ask for one chat's texts, so for each chat
 # active in the window (newest first) it reads a few texts ending at that chat's last one:
 # texts come in bursts, so those are mostly the chat's own. Each read also stops where the
