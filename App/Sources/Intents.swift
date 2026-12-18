@@ -38,8 +38,10 @@ struct ImportMessagesIntent: AppIntent {
         let keep = try ShortcutBridge.messagesToKeep(parsed.messages, store: store)
         let complete = try ShortcutBridge.removalRange(store: store, read: parsed.messages.count + parsed.rejected.count,
                                                        rejected: parsed.rejected.count, dates: parsed.messages.map(\.date))
+        let window = ShortcutBridge.openWindow(store: store)
         let result = try store.importMessages(keep, rejected: parsed.rejected.count, source: source, removeMissingIn: complete,
-                                              checkOnlyBefore: try ShortcutBridge.checkOnlyBefore(store: store))
+                                              checkOnlyBefore: try ShortcutBridge.checkOnlyBefore(store: store),
+                                              kind: window?.kind, readSeconds: window?.seconds)
         let keys = items.first.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .map { $0.keys.sorted().joined(separator: ",") } ?? "(not JSON)"
         let mine = keep.filter(\.isFromMe).count

@@ -240,6 +240,20 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(hits.map(\.conversationID), ["chat-2", "chat-1"])
         XCTAssertEqual(hits.first?.words, 2)
     }
+    func testEachSyncLogsHowLongItsReadTook() throws {
+        let store = try MessageStore.inMemory()
+        let now = Date()
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        let open = try XCTUnwrap(ShortcutBridge.openWindow(store: store, now: now.addingTimeInterval(12.5)))
+        XCTAssertEqual(open.kind, "first")
+        XCTAssertEqual(try XCTUnwrap(open.seconds), 12.5, accuracy: 0.01)
+        try store.importMessages([IncomingMessage(guid: "a", conversationID: "c", isFromMe: false, text: "hi", date: now)],
+                                 source: "shortcut", kind: open.kind, readSeconds: open.seconds)
+        let e = try XCTUnwrap(store.syncLog().first)
+        XCTAssertEqual(e.kind, "first")
+        XCTAssertEqual(try XCTUnwrap(e.readSeconds), 12.5, accuracy: 0.01)
+    }
+
     func testRequestTimingsAreLoggedNewestFirst() throws {
         let store = try MessageStore.inMemory()
         try store.logRequest(outcome: "sent", totalMs: 1100, modelMs: [600], sendMs: 450, at: Date(timeIntervalSince1970: 100))

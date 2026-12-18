@@ -577,6 +577,11 @@ struct DiagnosticsView: View {
                 if model.syncLog.isEmpty { Text("None yet").foregroundStyle(.secondary) }
                 ForEach(model.syncLog) { e in
                     VStack(alignment: .leading) {
+                        if let s = e.readSeconds {
+                            // Setup's first read also waits on the user's taps for asks 3 and 4.
+                            Text("\(e.kind == "first" ? "First read" : (e.kind ?? "Read").capitalized): \(e.received) texts in \(s.formatted(.number.precision(.fractionLength(1)))) s\(e.kind == "first" ? ", with your taps" : "")")
+                                .font(.subheadline.weight(.semibold))
+                        }
                         Text("\(e.source): \(e.inserted) new, \(e.duplicates) duplicates, \(e.rejected) unreadable\(e.note.map { ", " + $0 } ?? "")")
                         Text(e.at, style: .relative).font(.caption).foregroundStyle(.secondary)
                     }

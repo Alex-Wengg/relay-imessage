@@ -82,6 +82,9 @@ public final class MessageStore: @unchecked Sendable {
         // Databases made before a column existed get it added.
         let outboxColumns = try db.query("PRAGMA table_info(outbox)").compactMap { $0["name"]?.string }
         if !outboxColumns.contains("recipients") { try db.execute("ALTER TABLE outbox ADD COLUMN recipients TEXT") }
+        let syncColumns = try db.query("PRAGMA table_info(sync_log)").compactMap { $0["name"]?.string }
+        if !syncColumns.contains("kind") { try db.execute("ALTER TABLE sync_log ADD COLUMN kind TEXT") }
+        if !syncColumns.contains("read_seconds") { try db.execute("ALTER TABLE sync_log ADD COLUMN read_seconds REAL") }
     }
 
     // MARK: Import
@@ -92,8 +95,11 @@ public final class MessageStore: @unchecked Sendable {
     /// `removeMissingIn`: a stretch of time this batch read completely (ShortcutBridge.removalRange).
     /// A stored text in it that didn't come back was unsent or deleted in Messages, and goes.
     /// `checkOnlyBefore`: older texts were read to check stored ones; they're never added.
+    /// `kind` and `readSeconds`: which sync window this was and how long the Shortcut took
+    /// from asking for it to handing the texts over, for Diagnostics.
     public func importMessages(_ incoming: [IncomingMessage], rejected: Int = 0, source: String,
-                               removeMissingIn: ClosedRange<Date>? = nil, checkOnlyBefore: Date? = nil) throws -> ImportResult {
+                               removeMissingIn: ClosedRange<Date>? = nil, checkOnlyBefore: Date? = nil,
+                               kind: String? = nil, readSeconds: Double? = nil) throws -> ImportResult {
         try queue.sync {
             var result = ImportResult()
             result.received = incoming.count + rejected
@@ -175,10 +181,11 @@ public final class MessageStore: @unchecked Sendable {
                 }
                 let note = result.edited + result.removed > 0 ? "edited \(result.edited), removed \(result.removed)" : nil
                 try db.run("""
-                    INSERT INTO sync_log(at, source, received, inserted, duplicates, rejected, note)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO sync_log(at, source, received, inserted, duplicates, rejected, note, kind, read_seconds)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [.double(now), .text(source), .int(Int64(result.received)), .int(Int64(result.inserted)),
-                          .int(Int64(result.duplicates)), .int(Int64(result.rejected)), note.dbValue])
+                          .int(Int64(result.duplicates)), .int(Int64(result.rejected)), note.dbValue, kind.dbValue,
+                          readSeconds.map { .double($0) } ?? .null])
             }
             result.conversations = touched.count
             return result
@@ -470,6 +477,9 @@ public final class MessageStore: @unchecked Sendable {
         public var rejected: Int
         /// "edited N, removed N" when a sync changed or took out stored texts.
         public var note: String?
+        /// The sync window ("first", "new", "older") and how long the Shortcut took to read it.
+        public var kind: String?
+        public var readSeconds: Double?
     }
 
     public func syncLog(limit: Int = 20) throws -> [SyncLogEntry] {
@@ -478,7 +488,8 @@ public final class MessageStore: @unchecked Sendable {
                 SyncLogEntry(id: $0["id"]?.int ?? 0, at: Date(timeIntervalSince1970: $0["at"]?.double ?? 0),
                              source: $0["source"]?.string ?? "", received: $0["received"]?.int ?? 0,
                              inserted: $0["inserted"]?.int ?? 0, duplicates: $0["duplicates"]?.int ?? 0,
-                             rejected: $0["rejected"]?.int ?? 0, note: $0["note"]?.string)
+                             rejected: $0["rejected"]?.int ?? 0, note: $0["note"]?.string,
+                             kind: $0["kind"]?.string, readSeconds: $0["read_seconds"]?.double)
             }
         }
     }

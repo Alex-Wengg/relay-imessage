@@ -228,7 +228,7 @@ public enum ShortcutBridge {
                 // The newest messages older than where the last batch stopped. A second of
                 // overlap so messages sharing that timestamp aren't missed; repeats are dropped.
                 window = Window(kind: "older", start: range(store: store).start(now: now), end: before.addingTimeInterval(1),
-                                limit: olderLimit, perChat: firstPerChat, chats: olderChats)
+                                limit: olderLimit, perChat: firstPerChat, chats: olderChats, madeAt: now)
             } else {
                 let recent = min(cursor.addingTimeInterval(-overlap), now.addingTimeInterval(-recheck))
                 let opened = ((try? store.state(openedKey)) ?? nil).flatMap(parseISO)
@@ -246,10 +246,16 @@ public enum ShortcutBridge {
             }
         } else {
             window = Window(kind: "first", start: now.addingTimeInterval(-Double(firstDays(store: store)) * 86_400), end: now.addingTimeInterval(3600),
-                            limit: firstLimit(store: store), perChat: firstPerChat, chats: firstChats)
+                            limit: firstLimit(store: store), perChat: firstPerChat, chats: firstChats, madeAt: now)
         }
         try save(window, "sync.window", store)
         return window
+    }
+
+    /// The open window's kind and how long ago Relay handed it out: the Shortcut's read time.
+    public static func openWindow(store: MessageStore, now: Date = Date()) -> (kind: String, seconds: Double?)? {
+        guard let w = try? load(Window.self, "sync.window", store) else { return nil }
+        return (w.kind, w.madeAt.map { now.timeIntervalSince($0) })
     }
 
     /// The window as the Shortcut reads it.
