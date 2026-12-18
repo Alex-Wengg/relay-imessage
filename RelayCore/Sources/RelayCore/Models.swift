@@ -20,6 +20,17 @@ public struct Conversation: Identifiable, Hashable, Sendable {
     public var messageCount: Int
 }
 
+extension Conversation {
+    /// Your chat with yourself: not a sample, not a group, and everyone in it (or, with no
+    /// members, its name) is your own number or email. Sample texts go to your number, so
+    /// they land there too, once as sent and once as received.
+    public func isOwnChat(ownerHandle: String) -> Bool {
+        guard !id.hasPrefix(SampleChats.prefix), !isGroup, let me = MessageStore.handleKey(ownerHandle) else { return false }
+        let keys = participants.flatMap { [$0.handle, $0.name].compactMap { $0.flatMap(MessageStore.handleKey) } }
+        return keys.isEmpty ? MessageStore.handleKey(name) == me : keys.allSatisfy { $0 == me }
+    }
+}
+
 public struct Message: Identifiable, Hashable, Sendable {
     public var id: String { guid }
     public var guid: String

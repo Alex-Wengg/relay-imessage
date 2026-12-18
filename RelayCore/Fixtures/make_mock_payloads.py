@@ -61,9 +61,9 @@ chats += [
     # "No Name"; "tell chris…" should find him. Formal: you asked, followed up, and he's waiting.
     {"name": "+1 (416) 555-0142", "members": [person("No Name", "+14165550142")], "messages": [
         {"from": "+1 (416) 555-0142", "text": "Hi Alex, this is Chris Ward from Harbor Search. I'm hiring an ML Infrastructure Engineer for a client in New York and your background stood out. Interested in hearing more?", "minutes_ago": 2900},
-        {"from": me, "text": "Thanks for reaching out . The role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
+        {"from": me, "text": "Thanks for reaching out. The role sounds interesting, would it be open to remote candidates in Canada?", "minutes_ago": 2880},
         {"from": "+1 (416) 555-0142", "text": "Good question, let me check with the client and get back to you.", "minutes_ago": 2870},
-        {"from": me, "text": "Just following up in regards to the role . Any updates ?", "minutes_ago": 200},
+        {"from": me, "text": "Just following up in regards to the role. Any updates?", "minutes_ago": 200},
         {"from": "+1 (416) 555-0142", "text": "Thanks for following up, Alex. Good news, the client is open to remote in Canada. Are you free for a call tomorrow at 11 AM ET?", "minutes_ago": 180}]},
     # Emoji in the name, quotes, new lines and a backslash in the text.
     {"name": "José 🌮", "members": [person("José 🌮", "+15550100031")], "messages": [
@@ -82,18 +82,18 @@ chats += [
     # words, no shorthand. Two asks wait: look at the deck, and is 2 still on.
     {"name": "Rachel Torres", "members": [person("Rachel Torres", "+15550100141")], "messages": [
         {"from": "Rachel Torres", "text": "hey can you take a look at the deck before tomorrow's client call", "minutes_ago": 1500},
-        {"from": me, "text": "For sure , I'll go through it tonight and send notes", "minutes_ago": 1490},
+        {"from": me, "text": "For sure, I'll go through it tonight and send notes", "minutes_ago": 1490},
         {"from": "Rachel Torres", "text": "amazing thank you 🙏", "minutes_ago": 1480},
-        {"from": me, "text": "No problem , I'll have them to you by 9", "minutes_ago": 1475},
+        {"from": me, "text": "No problem, I'll have them to you by 9", "minutes_ago": 1475},
         {"from": "Rachel Torres", "text": "sent over the updated deck, let me know what you think", "minutes_ago": 60},
         {"from": "Rachel Torres", "text": "also are we still on for 2?", "minutes_ago": 55}]},
     # A client with history, waiting on you: "tell him no I'm busy, maybe tomorrow" should
     # come out polite.
     {"name": "Daniel Price", "members": [person("Daniel Price", "+15550100151")], "messages": [
         {"from": "Daniel Price", "text": "Hi Alex, thanks for the proposal. The team is reviewing it this week.", "minutes_ago": 2600},
-        {"from": me, "text": "Thanks , let me know if you have any questions", "minutes_ago": 2590},
+        {"from": me, "text": "Thanks, let me know if you have any questions", "minutes_ago": 2590},
         {"from": "Daniel Price", "text": "Will do. Could you send the updated timeline by Friday?", "minutes_ago": 2000},
-        {"from": me, "text": "For sure , I'll have it to you by Friday", "minutes_ago": 1995},
+        {"from": me, "text": "For sure, I'll have it to you by Friday", "minutes_ago": 1995},
         {"from": "Daniel Price", "text": "Can you hop on a quick call right now? Have a question about the timeline.", "minutes_ago": 45}]},
     # A contractor from a number not in Contacts, none of yours.
     {"name": "+1 (905) 555-0163", "members": [person("No Name", "+19055550163")], "messages": [
@@ -109,7 +109,7 @@ chats += [
     # between casual and formal.
     {"name": "Dan Kim", "members": [person("Dan Kim", "+15550190021")], "messages": [
         {"from": "Dan Kim", "text": "hey can you review my PR before standup", "minutes_ago": 1000},
-        {"from": me, "text": "yep , will take a look in a bit", "minutes_ago": 995},
+        {"from": me, "text": "yep, will take a look in a bit", "minutes_ago": 995},
         {"from": "Dan Kim", "text": "standup at 10 or 10:30 tmrw?", "minutes_ago": 150}]},
     # A family group, with Mom in it: "tell mom…" has her own chat too.
     {"name": "Fam 🥟", "members": [person("Mom", "+15550100002"), person("Dad", "+15550100061"), person("Lily", "+15550100062")],

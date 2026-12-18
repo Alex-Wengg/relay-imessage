@@ -219,23 +219,24 @@ final class AppModel: ObservableObject {
     func firstRunStages() -> [(String, Stage)] {
         // Before Start: the same list, greyed out, so what's coming is clear.
         guard let start = firstRunStartedAt?.addingTimeInterval(-2) else {
-            return [("Shortcuts started", .waiting), ("Sending you a test text (ask 1 of 3)", .waiting),
-                    ("Reading your messages (asks 2 and 3 of 3)", .waiting)]
+            return [("Starting Shortcuts (ask 1 of 4)", .waiting), ("Sending you a test text (ask 2 of 4)", .waiting),
+                    ("Reading your messages (asks 3 and 4 of 4)", .waiting)]
         }
         let ran = (lastRunAt ?? .distantPast) >= start
         let reading = (lastWindowAt ?? .distantPast) >= start
         let saved = (lastImportAt ?? .distantPast) >= start
-        var stages: [(String, Stage)] = [("Shortcuts started", ran ? .done : .active)]
+        // Shortcuts asks 1 of 4 (to run Relay's actions) before the first of them reports in.
+        var stages: [(String, Stage)] = [(ran ? "Shortcuts started" : "Starting Shortcuts (ask 1 of 4)", ran ? .done : .active)]
         switch setupTest?.status {
         case .sent?: stages.append(("Test text sent to you", .done))
         case .failed?: stages.append(("Test text not sent: \(setupTest?.error ?? "unknown error")", .failed))
         case nil: break
-        default: stages.append(("Sending you a test text (ask 1 of 3)", ran ? .active : .waiting))
+        default: stages.append(("Sending you a test text (ask 2 of 4)", ran ? .active : .waiting))
         }
-        // Shortcuts asks 2 of 3 as it starts reading, and 3 of 3 only once the reading is
+        // Shortcuts asks 3 of 4 as it starts reading, and 4 of 4 only once the reading is
         // done: the long quiet stretch is between them.
         stages.append((saved ? "Saved \(stats.messages) messages from \(stats.conversations) chats"
-                       : reading ? "Reading your messages. Ask 3 of 3 comes when it's done." : "Reading your messages (asks 2 and 3 of 3)",
+                       : reading ? "Reading your messages. Ask 4 of 4 comes when it's done." : "Reading your messages (asks 3 and 4 of 4)",
                        saved ? .done : reading ? .active : .waiting))
         return stages
     }

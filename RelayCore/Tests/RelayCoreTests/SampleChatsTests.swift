@@ -32,4 +32,20 @@ final class SampleChatsTests: XCTestCase {
         XCTAssertEqual(try store.stats().messages, 1)
     }
 
+
+    func testOnlyYourChatWithYourselfIsYourOwn() {
+        func chat(_ id: String, _ name: String, group: Bool = false, _ people: [Participant]) -> Conversation {
+            Conversation(id: id, name: name, isGroup: group, participants: people, lastMessageAt: nil,
+                         lastMessagePreview: nil, messageCount: 0)
+        }
+        let me = "+1 (555) 010-0000"
+        XCTAssertTrue(chat("c1", "+1 (555) 010-0000", []).isOwnChat(ownerHandle: me))
+        XCTAssertTrue(chat("c2", "Alex", [Participant(name: "Alex", handle: "+15550100000")]).isOwnChat(ownerHandle: me))
+        XCTAssertFalse(chat("c3", "Jordan Reyes", [Participant(name: "Jordan Reyes", handle: "+15550100001")]).isOwnChat(ownerHandle: me))
+        // A sample chat's members are your number too, and it's still listed.
+        XCTAssertFalse(chat(SampleChats.prefix + "c4", "Daniel Price", [Participant(name: "Daniel Price", handle: me)]).isOwnChat(ownerHandle: me))
+        XCTAssertFalse(chat("c5", "Fam", group: true, [Participant(name: nil, handle: me)]).isOwnChat(ownerHandle: me))
+        XCTAssertFalse(chat("c6", "Jordan Reyes", []).isOwnChat(ownerHandle: me))
+        XCTAssertFalse(chat("c1", "+1 (555) 010-0000", []).isOwnChat(ownerHandle: ""))
+    }
 }

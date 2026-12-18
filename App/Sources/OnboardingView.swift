@@ -121,7 +121,7 @@ struct OnboardingView: View {
                      : "Your newest chats come in now; older ones fill in as Relay syncs. 10 messages from each chat, kept on this iPhone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Shortcuts asks up to 3 times. Tap **Always Allow** each time; it asks only this once. The first two come right away. The third comes after Shortcuts reads your messages, which can take a while.")
+            Text("Shortcuts asks up to 4 times. Tap **Allow** or **Always Allow** each time; it asks only this once. The first three come right away. The last comes after Shortcuts reads your messages, which can take a while.")
             PromptPreview()
             // One checklist from Start to the end: each line ticks off as it happens, and
             // stays ticked once the import is done.

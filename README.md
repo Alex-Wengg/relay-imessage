@@ -9,7 +9,7 @@ Relay is an iPhone app that lets an AI read and send your iMessages. You say wha
 You start with only the app installed. Each setup step checks itself, and says what to do when the check fails.
 
 1. **Add the Relay Messages shortcut.** The shortcut is bundled in the app. Tap **Add Shortcut**, add it in Shortcuts, and come back.
-2. **Allow reading and sending.** Enter your phone number, pick how far back to import (30 days by default), and tap **Start**. Shortcuts opens once. It asks to share your messages with Relay and to send a text; tap **Always Allow** each time. The first run imports your newest chats and texts you once, so every permission prompt comes up now and never again. Then it returns to Relay.
+2. **Allow reading and sending.** Enter your phone number, pick how far back to import (30 days by default), and tap **Start**. Shortcuts opens once. It asks up to 4 times: to run Relay's actions, to send a text, to share Relay's dates with Messages, and, once it has read your messages, to share them with Relay. Tap **Allow** or **Always Allow** each time. The first run imports your newest chats and texts you once, so every permission prompt comes up now and never again. Then it returns to Relay.
 3. **Let it run on its own.** Tap **Open Shortcut**. On each of its two automations, tap the circled arrow, then turn **Enabled** on and **Notify** off (Setup shows a picture). Tap **Test** and leave Relay, for anywhere but Messages, whose "opened" automation runs the shortcut too: iOS runs the automation only while Relay isn't on screen. The test starts when you leave, and a notification says when it passed (or, 20 seconds on, that it didn't run).
 
 After setup, the **Setup** tab shows every requirement with a live check and one fix for it: the shortcut (imported, and only one copy), the automations, notifications, and the model key. To set up again, reinstall the app.
@@ -69,7 +69,7 @@ Tap a chat to see its latest texts; **Full chat** shows every text Relay has fro
 
 ### Sample chats
 
-The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, listed with your real ones: formal (Daniel Price, a recruiter) and casual (Jordan Reyes, José). Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. They never move the sync cursor, and switching it off takes them out.
+The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, listed with your real ones: formal (Daniel Price, a recruiter) and casual (Jordan Reyes, José). Every member's number is replaced with yours, so a text Relay sends to one of them really goes out through the shortcut, to your own number, and nobody else is texted. Your chat with yourself isn't listed, so those texts don't crowd the top of the list. They never move the sync cursor, and switching it off takes them out.
 
 ## Privacy
 
