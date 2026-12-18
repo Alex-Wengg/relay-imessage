@@ -370,12 +370,12 @@ struct SetupView: View {
 
     var automationDetail: String {
         switch model.backgroundTest {
-        case .armed: "Now go to the Home Screen or another app (not Messages), or lock your phone. The test starts when you leave."
-        case .waiting: "Testing. Come back when Relay's notification says the test is done."
-        case .failed: "Didn't run. In Shortcuts, open Relay Messages: turn both automations on, with Confirm Before Run off."
-        case .tooEarly: "The automation hadn't run yet. Tap Test, leave Relay, and come back when Relay's notification says the test is done."
-        case .notificationsOff: "Notifications are off for Relay, so it can't hand texts to the shortcut."
-        case .idle, .passed: "Sync new texts and send the ones you approve, without opening Shortcuts. To test: tap Test, then leave Relay (not for Messages). A notification says when it's done."
+        case .armed: "Now leave Relay (not for Messages). The test starts when you do."
+        case .waiting: "Testing. Come back when the notification says so."
+        case .failed: "Didn't run. In Shortcuts, tap the arrow on each automation and turn Enabled on."
+        case .tooEarly: "Not done yet. Tap Test and wait for the notification."
+        case .notificationsOff: "Notifications are off, so Relay can't hand texts to the shortcut."
+        case .idle, .passed: "Syncs and sends in the background. To test, tap Test and leave Relay."
         }
     }
 

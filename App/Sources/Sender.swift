@@ -110,8 +110,8 @@ enum AutomationTest {
         try? store.setState(fireKey, iso.string(from: fireAt))
         try? store.setState(ranKey, nil)
         let center = UNUserNotificationCenter.current()
-        try? await center.add(request(startID, "Testing the automation. Stay out of Relay until the next notification.", after: delay))
-        try? await center.add(request(noRunID, "Test failed: the automation didn't run. Open Relay to see what to check.", after: delay + giveUp))
+        try? await center.add(request(startID, "Testing… stay out of Relay till the next notification.", after: delay))
+        try? await center.add(request(noRunID, "Test failed: the automation didn't run. Open Relay.", after: delay + giveUp))
         relayLog.notice("automation test: started")
         return fireAt
     }
@@ -129,7 +129,7 @@ enum AutomationTest {
         try? store.setState("setup.automationVerifiedAt", iso.string(from: Date()))
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [noRunID])
-        try? await center.add(request(passedID, "Test passed: the automation ran, so Relay can send texts. Come back to Relay.", after: nil))
+        try? await center.add(request(passedID, "Test passed. Come back to Relay.", after: nil))
         relayLog.notice("automation test: the shortcut ran")
     }
 
