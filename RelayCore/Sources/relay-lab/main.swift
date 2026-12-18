@@ -68,7 +68,7 @@ func snapshot(to path: String, again: Bool, important: Bool) async {
     }
     if args.contains("--prompt"), let t = lab.tries.first { print(t.prompt) }
     if args.contains("--usage"), let r = lab.tries.first?.result {
-        print("tokens in \(r.usage.prompt) out \(r.usage.completion) · calls \(r.modelCalls) · resolve \(Int(r.timings.resolveMs)) ms · model \(r.timings.modelMs.map { Int($0) }) ms · send \(Int(r.timings.sendMs ?? 0)) ms · total \(Int(r.timings.totalMs)) ms · \(r.message ?? r.text)")
+        print("tokens in \(r.usage.prompt) out \(r.usage.completion) · calls \(r.modelCalls) · resolve \(Int(r.timings.resolveMs)) ms · model \(r.timings.modelMs.map { Int($0) }) ms · send \(Int(r.timings.sendMs ?? 0)) ms · total \(Int(r.timings.totalMs)) ms · \(r.outcome) → \(r.conversation?.name ?? "-") · \(r.message ?? r.text)")
     }
     if let error = lab.error { FileHandle.standardError.write(Data("lab error: \(error)\n".utf8)) }
     let size = NSSize(width: 1320, height: 820)
