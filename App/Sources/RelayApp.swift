@@ -85,10 +85,6 @@ final class AppModel: ObservableObject {
     @Published var backgroundTest = BackgroundTest.idle
 
     init() {
-        // Made-up chats from an older build's Mock messages screen: take them out.
-        if (try? store.conversations().contains { $0.id.hasPrefix(SampleChats.prefix) }) == true {
-            try? SampleChats.remove(store: store)
-        }
         reload()
         NotificationCenter.default.addObserver(forName: .relayStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reload() }
@@ -149,6 +145,34 @@ final class AppModel: ObservableObject {
     }
 
     var ownerHandle: String { ((try? store.state("owner.handle")) ?? nil) ?? "" }
+
+    // MARK: Sample chats
+
+    var hasSamples: Bool { conversations.contains { $0.id.hasPrefix(SampleChats.prefix) } }
+
+    /// The lab's made-up chats, every member being you: whatever Relay sends to one of them
+    /// really goes out, to your own number, and nobody else is texted.
+    func addSamples() {
+        guard !ownerHandle.isEmpty, let url = Bundle.main.url(forResource: "mock_payloads", withExtension: "json"),
+              let json = try? Data(contentsOf: url) else { return }
+        do {
+            try SampleChats.install(json: json, store: store, mine: ownerHandle)
+            relayLog.notice("sample chats added")
+        } catch {
+            relayLog.error("sample chats: \(error.localizedDescription, privacy: .public)")
+        }
+        reload()
+    }
+
+    func removeSamples() {
+        try? SampleChats.remove(store: store)
+        reload()
+    }
+
+    /// The chat's newest text is theirs: it's waiting on a reply.
+    func isWaiting(_ c: Conversation) -> Bool {
+        (try? store.messages(conversationID: c.id, limit: 1))?.last?.isFromMe == false
+    }
 
     /// The first run: queues a test text to yourself, then runs the shortcut, so it
     /// sends and imports in one go and Shortcuts asks for every permission now.
@@ -396,16 +420,38 @@ struct DiagnosticsView: View {
             if !model.lastCallback.isEmpty {
                 Section("Last callback") { Text(model.lastCallback).font(.caption.monospaced()) }
             }
+            Section {
+                if model.hasSamples {
+                    Button("Remove sample chats", role: .destructive) { model.removeSamples() }
+                } else {
+                    Button("Add sample chats") { model.addSamples() }.disabled(model.ownerHandle.isEmpty)
+                }
+            } header: {
+                Text("Sample chats")
+            } footer: {
+                Text(model.ownerHandle.isEmpty
+                     ? "Finish setup first: sample chats text your own number."
+                     : "18 made-up chats to try Relay on. Every member is you, so a text Relay sends to one comes to your own number. While they're in, Chats shows only them.")
+            }
         }
         .navigationTitle("Diagnostics")
     }
 }
 
+/// Reactive: the chats waiting on you (their text is the newest), to reply to. Proactive:
+/// every chat, to start a text in. While sample chats are in, only they are listed.
 struct ChatsView: View {
     @EnvironmentObject var model: AppModel
+    @State private var unread = true
+
+    var shown: [Conversation] {
+        let samples = model.conversations.filter { $0.id.hasPrefix(SampleChats.prefix) }
+        let all = samples.isEmpty ? model.conversations : samples
+        return unread ? all.filter(model.isWaiting) : all
+    }
 
     var body: some View {
-        List(model.conversations) { c in
+        List(shown) { c in
             NavigationLink {
                 ConversationView(conversation: c)
             } label: {
@@ -414,22 +460,45 @@ struct ChatsView: View {
                         Text(c.name.isEmpty ? c.id : c.name).font(.headline)
                         if c.isGroup { Image(systemName: "person.3").font(.caption) }
                         Spacer()
-                        Text("\(c.messageCount)").font(.caption).foregroundStyle(.secondary)
+                        if let d = c.lastMessageAt { Text(d, style: .relative).font(.caption).foregroundStyle(.secondary) }
                     }
                     Text(c.lastMessagePreview ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
-        .overlay { if model.conversations.isEmpty { ContentUnavailableView("No messages yet", systemImage: "tray") } }
+        .overlay {
+            if shown.isEmpty {
+                ContentUnavailableView(unread ? "No unread texts" : "No messages yet", systemImage: "tray")
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Chats", selection: $unread) {
+                    Text("Unread").tag(true)
+                    Text("All").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 200)
+            }
+        }
         .navigationTitle("Chats")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { model.reload() }
     }
 }
 
+/// A chat, with Relay at the bottom: Reply when their text is the newest, or say what
+/// to send and Relay writes it for this chat.
 struct ConversationView: View {
     @EnvironmentObject var model: AppModel
     let conversation: Conversation
     @State private var messages: [Message] = []
+    @State private var say = ""
+    @State private var running = false
+    @State private var result: AgentResult?
+
+    var waiting: Bool { messages.last.map { !$0.isFromMe } ?? false }
+    var request: String { say.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? (waiting ? "reply" : "") }
 
     var body: some View {
         List(messages) { m in
@@ -444,10 +513,52 @@ struct ConversationView: View {
             .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                if running {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if let result {
+                    ResultView(result: result) { draft in
+                        Task { await finish(model.makeAgent()?.approve(draft)) }
+                    } cancel: {
+                        self.result = nil
+                    }
+                }
+                HStack {
+                    TextField(waiting ? "Reply, or say what to send" : "What to say, e.g. I'm running late",
+                              text: $say, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...4)
+                    Button(say.trimmingCharacters(in: .whitespaces).isEmpty ? "Reply" : "Send", action: run)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(request.isEmpty || running || !model.hasKey)
+                }
+            }
+            .padding()
+            .background(.bar)
+        }
         .navigationTitle(conversation.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            messages = (try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? []
-        }
+        .task { load() }
+    }
+
+    func load() {
+        messages = ((try? model.store.messages(conversationID: conversation.id, limit: 50)) ?? [])
+    }
+
+    func run() {
+        let text = request
+        guard !text.isEmpty, let agent = model.makeAgent() else { return }
+        say = ""
+        running = true
+        result = nil
+        Task { await finish(await agent.run(request: text, to: conversation)) }
+    }
+
+    func finish(_ r: AgentResult?) async {
+        result = r
+        running = false
+        load()
+        model.reload()
     }
 }
