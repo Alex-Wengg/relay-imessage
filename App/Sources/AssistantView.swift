@@ -17,6 +17,9 @@ struct AssistantView: View {
     @State private var selected: String?
     @State private var say = ""
     @State private var last: AgentResult?
+    /// Counts results shown in the bar, so a "Sent" line only fades if no newer one replaced it.
+    @State private var shown = 0
+    @FocusState private var typing: Bool
     /// Skipped chats, by the time of the text that was skipped: a newer text brings it back.
     @AppStorage("relay.skipped") private var skippedJSON = "{}"
 
@@ -40,6 +43,9 @@ struct AssistantView: View {
             case .proactive: proactive
             }
         }
+        // Tapping or scrolling outside the bar puts the keyboard away.
+        .scrollDismissesKeyboard(.immediately)
+        .simultaneousGesture(TapGesture().onEnded { typing = false })
         .safeAreaInset(edge: .bottom) { bar }
         .onChange(of: mode) { selected = nil; last = nil }
         .safeAreaInset(edge: .top) {
@@ -202,6 +208,7 @@ struct AssistantView: View {
                               text: $say, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...4)
+                        .focused($typing)
                         .onSubmit(send)
                     Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                         .disabled(say.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || !model.hasKey)
@@ -240,13 +247,27 @@ struct AssistantView: View {
             if inRow, let chat, r.conversation.map({ $0.id == chat.id }) ?? true {
                 answers[chat.id]?.result = r
                 if selected == chat.id { selected = nil }
+                // Sent: the line shows a moment, then the chat leaves the queue. Drafts,
+                // questions and failures stay until dealt with.
+                if r.outcome == .sent { fade { answers[chat.id] = nil } }
             } else {
                 // It went to another chat ("tell chris…" with Jordan's open): this one still waits.
                 if inRow, let chat, answers[chat.id]?.result == nil { answers[chat.id] = nil }
                 last = r
+                shown += 1
+                let mine = shown
+                if r.outcome == .sent { fade { if shown == mine { last = nil } } }
             }
             busy = nil
             model.reload()
+        }
+    }
+
+    /// Runs `clear` after a "Sent" line has been up long enough to read.
+    func fade(_ clear: @escaping () -> Void) {
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation(.easeOut) { clear() }
         }
     }
 
@@ -278,11 +299,31 @@ struct ResultView: View {
     let cancel: () -> Void
 
     var body: some View {
+        if result.outcome == .sent {
+            // One line: who it went to, what, and how long it took.
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text("\(Text("\(result.conversation?.name ?? "chat"):").foregroundStyle(.secondary)) \(result.message ?? result.text)")
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(timing).font(.caption2).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .transition(.opacity)
+        } else {
+            details
+        }
+    }
+
+    var timing: String {
+        String(format: "%.1f s", result.timings.totalMs / 1000)
+    }
+
+    var details: some View {
         VStack(alignment: .leading, spacing: 6) {
             switch result.outcome {
             case .sent:
-                Label("Sent to \(result.conversation?.name ?? "chat")", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(result.message ?? result.text).padding(8).background(.blue.opacity(0.15), in: .rect(cornerRadius: 10))
+                EmptyView()
             case .draft:
                 if let d = result.draft {
                     Label("Draft for \(d.conversationName)", systemImage: "pencil.circle").foregroundStyle(.orange)
