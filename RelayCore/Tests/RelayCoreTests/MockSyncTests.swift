@@ -63,7 +63,7 @@ final class MockSyncTests: XCTestCase {
         // The group with no name can't be told apart from other chats: rejected, not merged.
         XCTAssertEqual(parsed.rejected.count, 2)
         // The Shortcut looked up members for the 15 newest chats, the nameless group among
-        // them: the other 14 are kept, each the newest 10 at most, each with a number.
+        // them: the other 14 are kept, every text of theirs, each with a number.
         let chats = try store.conversations()
         XCTAssertEqual(chats.count, cap - 1)
         for c in chats {
@@ -75,7 +75,7 @@ final class MockSyncTests: XCTestCase {
         // Your own texts: from is empty.
         let mom = try chat("Mom")
         let momMessages = try store.messages(conversationID: mom.id, limit: 50)
-        XCTAssertEqual(momMessages.count, 10)
+        XCTAssertEqual(momMessages.count, 11, "every text the read brought in")
         XCTAssertTrue(momMessages.contains { $0.isFromMe } && momMessages.contains { !$0.isFromMe })
         XCTAssertTrue(try store.messages(conversationID: chat("+1 (555) 010-0000").id, limit: 5).allSatisfy(\.isFromMe))
 

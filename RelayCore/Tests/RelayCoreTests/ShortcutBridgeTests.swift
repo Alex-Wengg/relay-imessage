@@ -59,7 +59,7 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(try store.outboxItem(id: old.id)?.status, .failed)
     }
 
-    func testFirstSyncKeepsTenPerChatThenReadsOnlyWhatsNew() throws {
+    func testFirstSyncKeepsEveryTextItReadThenReadsOnlyWhatsNew() throws {
         let store = try MessageStore.inMemory()
         let now = Date()
         let first = try ShortcutBridge.nextWindow(store: store, now: now)
@@ -71,15 +71,13 @@ final class ShortcutBridgeTests: XCTestCase {
         let quiet = (0..<3).map { IncomingMessage(guid: "q\($0)", conversationID: "quiet", isFromMe: false, text: "\($0)",
                                                   date: now.addingTimeInterval(Double(-$0 * 3600))) }
         let kept = try ShortcutBridge.messagesToKeep(busy + quiet, store: store)
-        XCTAssertEqual(kept.filter { $0.conversationID == "busy" }.count, 10)
-        XCTAssertEqual(Set(kept.filter { $0.conversationID == "busy" }.map(\.guid)), Set((0..<10).map { "b\($0)" }), "the newest ten")
+        XCTAssertEqual(kept.filter { $0.conversationID == "busy" }.count, 30, "all of them, not ten")
         XCTAssertEqual(kept.filter { $0.conversationID == "quiet" }.count, 3)
         try store.importMessages(kept, source: "t")
         try ShortcutBridge.finishImport(store: store)
 
         let next = try ShortcutBridge.nextWindow(store: store, now: now)
         XCTAssertEqual(next.kind, "new")
-        XCTAssertNil(next.perChat)
         XCTAssertEqual(next.start.timeIntervalSince1970, now.addingTimeInterval(-ShortcutBridge.recheck).timeIntervalSince1970, accuracy: 1,
                        "the last half hour is read again, for edits and unsends")
         let fresh = (0..<25).map { IncomingMessage(guid: "n\($0)", conversationID: "busy", isFromMe: false, text: "new",
@@ -157,7 +155,7 @@ final class ShortcutBridgeTests: XCTestCase {
         try run(batch(40, chats: 4, from: now, tag: "a"), store)
         XCTAssertNil(ShortcutBridge.olderBefore(store: store, now: now))
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new")
-        XCTAssertTrue(ShortcutBridge.importStatus(store: store, now: now).contains("10 per chat"))
+        XCTAssertTrue(ShortcutBridge.importStatus(store: store, now: now).hasPrefix("Your newest texts back to "))
     }
 
     func testSetupReadsTheNumberOfTextsChosen() throws {
@@ -186,8 +184,8 @@ final class ShortcutBridgeTests: XCTestCase {
         let first = batch(15, chats: 1, from: now, tag: "a")
         let second = [first[14]] + batch(14, chats: 1, from: first[14].date.addingTimeInterval(-60), tag: "b")
         let kept = try ShortcutBridge.messagesToKeep(first + second, store: store)
-        XCTAssertEqual(kept.count, 10)
-        XCTAssertEqual(Set(kept.map(\.guid)).count, 10, "the shared text takes one place, not two")
+        XCTAssertEqual(kept.count, 29)
+        XCTAssertEqual(Set(kept.map(\.guid)).count, 29, "the shared text takes one place, not two")
     }
 
     func testFillingInOlderChatsIsOnlyOnRequest() throws {
@@ -215,7 +213,8 @@ final class ShortcutBridgeTests: XCTestCase {
         let olderRead = batch(ShortcutBridge.olderLimit, chats: 3, from: oldestFirst.addingTimeInterval(-60), tag: "o").map {
             var m = $0; m.conversationID = "old" + m.conversationID; return m }
         try run(olderRead, store)
-        for i in 0..<3 { XCTAssertEqual(try store.conversation(id: "oldc\(i)")?.messageCount, 10) }
+        XCTAssertEqual(try (0..<3).map { try store.conversation(id: "oldc\($0)")?.messageCount ?? 0 }.reduce(0, +), ShortcutBridge.olderLimit,
+                       "every text of the batch")
         XCTAssertNotNil(ShortcutBridge.olderBefore(store: store, now: now), "full batch: more to read")
 
         // They alternate with new texts until a short batch ends it.

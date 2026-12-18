@@ -364,7 +364,7 @@ struct Bubble: View {
 }
 
 /// Every text Relay has from a chat, oldest first, opening at the newest. Relay keeps each
-/// chat's newest 10 from the import and every text since, so older ones aren't here.
+/// chat's texts from the import's read and every text since, so older ones aren't here.
 struct ChatView: View {
     @EnvironmentObject var model: AppModel
     let conversation: Conversation
@@ -373,7 +373,7 @@ struct ChatView: View {
         let messages = (try? model.store.messages(conversationID: conversation.id, limit: 5_000)) ?? []
         ScrollView {
             LazyVStack(spacing: 4) {
-                Text("Relay has \(messages.count) texts from this chat: its newest 10 when it was imported, and every text since.")
+                Text("Relay has \(messages.count) texts from this chat: the ones the import read, and every text since.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(.vertical, 8)
                 ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
