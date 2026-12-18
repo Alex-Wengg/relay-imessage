@@ -92,10 +92,11 @@ Under each result the app shows the time from request to sent text, and how many
 - iOS 27.3 doesn't run the "notification from Relay" automation while Relay is on screen. Sends from the open app go through Shortcuts for a moment.
 - Sync runs only when an automation fires: a Messages notification, or opening Messages or Relay. A text in a chat whose notifications are hidden arrives at the next sync.
 - Shortcuts keeps both copies when the shortcut is added twice. Relay runs it by its exact name and warns when there's more than one.
+- iOS 27.3 gives the Shortcut no conversation ID, so chats are told apart by display name. When a contact is saved or renamed, a one-on-one chat is matched back to the old one by the person's number or email, so it stays one chat (only for the most recent chats, where the Shortcut reads members). A renamed group chat starts a new chat.
 - Shortcuts' message type has no "sent by me" flag. Relay recognizes your texts by your number (entered in setup) and their sender field.
 - Text only, in English. No images, attachments, reactions or voice notes; that matches the brief's scope.
 - Known reply problems:
-  - A bare "reply" can accept an invitation on your behalf.
+  - A bare "reply" decides what to say: it can accept an invitation, or propose a time you never gave.
   - A first text to a formal contact can read generic (an opening "Hi <name>," or an em dash).
   - Sometimes a reply reuses wording from earlier in the chat.
 - The OpenRouter key is built into the demo build, so the build isn't fit to distribute.

@@ -88,10 +88,20 @@ public final class MessageStore: @unchecked Sendable {
             let now = Date().timeIntervalSince1970
             var touched = Set<String>()
             try db.transaction {
-                for m in incoming.sorted(by: { $0.date < $1.date }) {
+                for var m in incoming.sorted(by: { $0.date < $1.date }) {
+                    if let same = try sameChat(as: m) { m.conversationID = same }
                     try upsertConversation(m, now: now)
                     touched.insert(m.conversationID)
                     if try db.query("SELECT 1 FROM messages WHERE guid = ?", [.text(m.guid)]).isEmpty == false {
+                        result.duplicates += 1
+                        continue
+                    }
+                    // Read again under another chat name, a text gets another derived ID: the
+                    // same chat, side, time and words make it the same text.
+                    if try db.query("""
+                        SELECT 1 FROM messages WHERE conversation_id = ? AND is_from_me = ? AND text = ? AND ABS(sent_at - ?) < 0.001
+                        """, [.text(m.conversationID), .int(m.isFromMe ? 1 : 0), .text(m.text),
+                              .double(m.date.timeIntervalSince1970)]).isEmpty == false {
                         result.duplicates += 1
                         continue
                     }
@@ -116,6 +126,26 @@ public final class MessageStore: @unchecked Sendable {
             result.conversations = touched.count
             return result
         }
+    }
+
+    /// A one-on-one chat already stored under another name. Saving or renaming a contact
+    /// changes the chat's display name, which is all iOS 27.3 gives the Shortcut to tell chats
+    /// apart; the same person's number or email says it's the same chat.
+    private func sameChat(as m: IncomingMessage) throws -> String? {
+        guard m.isGroup != true, !m.conversationID.hasPrefix(SampleChats.prefix),
+              try db.query("SELECT 1 FROM conversations WHERE id = ?", [.text(m.conversationID)]).isEmpty else { return nil }
+        func keys(_ people: [Participant]) -> Set<String> { people.reduce(into: []) { $0.formUnion(Self.handleKeys($1)) } }
+        var people = m.participants + [Participant(name: m.conversationName, handle: nil)]
+        if !m.isFromMe { people.append(Participant(name: m.senderName, handle: m.senderHandle)) }
+        let theirs = keys(people)
+        guard !theirs.isEmpty else { return nil }
+        for row in try db.query("SELECT id, name, participants FROM conversations WHERE is_group = 0 ORDER BY last_message_at DESC") {
+            guard let id = row["id"]?.string, !id.hasPrefix(SampleChats.prefix) else { continue }
+            let members = decodeParticipants(row["participants"]?.string)
+            guard members.count <= 1 else { continue }
+            if !keys(members + [Participant(name: row["name"]?.string, handle: nil)]).isDisjoint(with: theirs) { return id }
+        }
+        return nil
     }
 
     private func conversationName(_ id: String) throws -> String? {

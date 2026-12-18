@@ -4,7 +4,7 @@ import XCTest
 final class MessageStoreTests: XCTestCase {
     func msg(_ guid: String, _ text: String, fromMe: Bool = false, at t: TimeInterval, chat: String = "chat-1") -> IncomingMessage {
         IncomingMessage(guid: guid, conversationID: chat, conversationName: "Sam", senderName: fromMe ? nil : "Sam",
-                        senderHandle: fromMe ? nil : "+15550001111", isFromMe: fromMe, text: text,
+                        senderHandle: fromMe ? nil : "+1555000111\(chat.last!)", isFromMe: fromMe, text: text,
                         date: Date(timeIntervalSince1970: t))
     }
 
@@ -91,6 +91,40 @@ final class MessageStoreTests: XCTestCase {
         try store.markSent(outboxID: second.id, messageGUID: nil, at: Date(timeIntervalSince1970: 1_021))
         XCTAssertEqual(try store.messages(conversationID: "chat-1").map(\.text), ["hi", "omw", "omw"], "two texts, each once")
         XCTAssertEqual(Set(try store.outbox(limit: 10).compactMap(\.messageGUID)), ["g-1", "g-2"])
+    }
+
+    func testSavingAContactKeepsOneChat() throws {
+        let store = try MessageStore.inMemory()
+        let email = "friend@example.com"
+        func text(_ guid: String, chat: String, from: String?, me: Bool = false, _ body: String, at t: TimeInterval) -> IncomingMessage {
+            IncomingMessage(guid: guid, conversationID: "name:\(chat)", conversationName: chat,
+                            participants: [Participant(name: chat == email ? nil : chat, handle: email)],
+                            senderName: me ? nil : from, isFromMe: me, text: body, date: Date(timeIntervalSince1970: t))
+        }
+        // Before the contact is saved, the chat is called by the email.
+        try store.importMessages([text("h1", chat: email, from: email, "yo you still have my charger?", at: 1),
+                                  text("h2", chat: email, from: nil, me: true, "ya its in my car", at: 2)], source: "sync")
+        // After, it's "banana": the same chat, and a text read again isn't stored twice.
+        let r = try store.importMessages([text("h3", chat: "banana", from: "banana", "yo you still have my charger?", at: 1),
+                                          text("h4", chat: "banana", from: "banana", "9 works. bring snacks", at: 3)], source: "sync")
+        XCTAssertEqual(r.inserted, 1)
+        XCTAssertEqual(r.duplicates, 1)
+        let chats = try store.conversations()
+        XCTAssertEqual(chats.map(\.name), ["banana"])
+        XCTAssertEqual(try store.messages(conversationID: chats[0].id).map(\.text),
+                       ["yo you still have my charger?", "ya its in my car", "9 works. bring snacks"])
+    }
+
+    func testAGroupWithTheSamePersonStaysItsOwnChat() throws {
+        let store = try MessageStore.inMemory()
+        let friend = Participant(name: "Sam", handle: "+15550001111")
+        try store.importMessages([IncomingMessage(guid: "a", conversationID: "name:Sam", conversationName: "Sam", participants: [friend],
+                                                  senderName: "Sam", isFromMe: false, text: "hi", date: Date(timeIntervalSince1970: 1)),
+                                  IncomingMessage(guid: "b", conversationID: "name:Trip", conversationName: "Trip", isGroup: true,
+                                                  participants: [friend, Participant(name: "Lee", handle: "+15550002222")],
+                                                  senderName: "Sam", isFromMe: false, text: "hi all", date: Date(timeIntervalSince1970: 2))],
+                                 source: "sync")
+        XCTAssertEqual(Set(try store.conversations().map(\.name)), ["Sam", "Trip"])
     }
 
     func testCursorIgnoresProvisionalRows() throws {

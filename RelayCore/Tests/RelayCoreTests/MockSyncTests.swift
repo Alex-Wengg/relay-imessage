@@ -115,9 +115,12 @@ final class MockSyncTests: XCTestCase {
         let nora = try chat("Nora Kim")
         XCTAssertEqual(nora.participants.first?.handle, "+15550100201", "a new person comes with a number")
 
-        // Renamed in Contacts: chats are keyed by display name, so this is a new chat.
+        // Renamed in Contacts: a new display name, but the same number, so the same chat.
+        let sam = try chat("Sam Lee")
         try sync(file.laterSyncs[1].messages, at: now.addingTimeInterval(file.laterSyncs[1].atMinutes * 60))
-        XCTAssertNotEqual(try chat("Samuel Lee").id, try chat("Sam Lee").id)
+        XCTAssertEqual(try chat("Samuel Lee").id, sam.id)
+        XCTAssertFalse(try store.conversations().contains { $0.name == "Sam Lee" })
+        XCTAssertEqual(try store.messages(conversationID: sam.id, limit: 1).first?.text, "still on for coffee thursday?")
     }
 
     func testATextRelaySentIsStoredOnceWhenItSyncsBack() throws {
