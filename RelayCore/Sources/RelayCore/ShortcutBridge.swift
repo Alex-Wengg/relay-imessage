@@ -187,15 +187,31 @@ public enum ShortcutBridge {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s)
     }
 
+    /// Setup catches up the whole range at once: older batches back to back, run after
+    /// run, instead of every other sync, so no new text later waits behind one. Set when
+    /// setup starts; honored for a few minutes at most, so a setup left halfway can't hold
+    /// back new texts.
+    static let catchUpKey = "sync.catchUp"
+    static let catchUpFor: TimeInterval = 300
+
+    public static func setCatchUp(_ on: Bool, store: MessageStore, now: Date = Date()) throws {
+        try store.setState(catchUpKey, on ? iso(now) : nil)
+    }
+
+    static func catchingUp(store: MessageStore, now: Date) -> Bool {
+        guard let s = (try? store.state(catchUpKey)) ?? nil, let at = parseISO(s) else { return false }
+        return now.timeIntervalSince(at) < catchUpFor
+    }
+
     /// The next window: the first import; then new texts, alternating with a batch of
-    /// older ones while the chosen range isn't covered yet.
+    /// older ones while the chosen range isn't covered yet (back to back during setup).
     /// `onScreen`: Relay is open (the user may be looking for a change they made in Messages).
     public static func nextWindow(store: MessageStore, now: Date = Date(), onScreen: Bool = false) throws -> Window {
         let window: Window
         let lastKind = (try? store.state(lastKindKey)) ?? nil
         let open = try load(Window.self, "sync.window", store) != nil
         if let cursor = try store.syncCursor() {
-            if lastKind != "older", let before = olderBefore(store: store, now: now) {
+            if lastKind != "older" || catchingUp(store: store, now: now), let before = olderBefore(store: store, now: now) {
                 // The newest messages older than where the last batch stopped. A second of
                 // overlap so messages sharing that timestamp aren't missed; repeats are dropped.
                 window = Window(kind: "older", start: range(store: store).start(now: now), end: before.addingTimeInterval(1),

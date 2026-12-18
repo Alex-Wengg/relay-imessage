@@ -207,8 +207,14 @@ struct OnboardingView: View {
             }
             Button("I've added it") { step = .allow }.padding(.top, 8)
         case .allow:
-            if model.syncCallback == .success || model.firstRunSaved {
+            if model.setupImportDone {
                 Primary("Continue") { step = .automate }
+            } else if model.catchingUp {
+                Primary("Catching up older chats…") {}.disabled(true)
+            } else if model.firstRunSaved {
+                // Stopped partway: finish now, or leave the rest to later syncs.
+                Primary("Finish importing") { model.resumeCatchUp() }
+                Button("Continue anyway") { model.stopCatchUp(); step = .automate }.padding(.top, 8)
             } else {
                 Primary(importing ? "Waiting for Shortcuts…" : "Start") {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

@@ -199,6 +199,40 @@ final class ShortcutBridgeTests: XCTestCase {
         XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new", "done: only new texts from now on")
     }
 
+    func testSetupCatchesUpOlderChatsBackToBack() throws {
+        let store = try MessageStore.inMemory()
+        try ShortcutBridge.setRange(.year, store: store)
+        let now = Date()
+        try ShortcutBridge.setCatchUp(true, store: store, now: now)
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "first")
+        let firstRead = batch(ShortcutBridge.firstLimit, chats: 5, from: now, tag: "f")
+        try run(firstRead, store)
+        // Older, then older again: no new window in between while setup catches up.
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "older")
+        let oldest = try XCTUnwrap(firstRead.map(\.date).min())
+        try run(batch(ShortcutBridge.olderLimit, chats: 8, from: oldest.addingTimeInterval(-60), tag: "o"), store)
+        XCTAssertNotNil(ShortcutBridge.olderBefore(store: store, now: now))
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "older")
+        try run([], store)
+        XCTAssertNil(ShortcutBridge.olderBefore(store: store, now: now), "a short batch: the year is in")
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "new")
+    }
+
+    func testASetupLeftHalfwayStopsHoldingBackNewTexts() throws {
+        let store = try MessageStore.inMemory()
+        try ShortcutBridge.setRange(.year, store: store)
+        let now = Date()
+        try ShortcutBridge.setCatchUp(true, store: store, now: now)
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        try run(batch(ShortcutBridge.firstLimit, chats: 5, from: now, tag: "f"), store)
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: now).kind, "older")
+        try run([], store)
+        // The range isn't in yet (an empty read still counts as covered here, so re-open it).
+        try ShortcutBridge.setRange(.all, store: store)
+        let later = now.addingTimeInterval(ShortcutBridge.catchUpFor + 1)
+        XCTAssertEqual(try ShortcutBridge.nextWindow(store: store, now: later).kind, "new", "the catch-up has run out: they alternate again")
+    }
+
     func testChangingTheRangeAfterSetupReadsFurtherBack() throws {
         let store = try MessageStore.inMemory()
         let now = Date()
