@@ -366,8 +366,23 @@ public final class Agent {
             list.append(c)
         }
         list = Array(list.prefix(3))
+        // No clear match: the request may describe a group the way friends do ("the boys"),
+        // which no name says. People have few groups: show them all, for the model to judge.
+        let groups = routing.resolution.confident ? [] : ((try? store.conversations(limit: 1000)) ?? [])
+            .filter { g in g.isGroup && !list.contains { $0.conversation.id == g.id } }.prefix(8)
+        if !groups.isEmpty {
+            out += "The user's group chats:\n"
+            for g in groups {
+                out += "- id \"\(g.id)\"; \(describe(g))\n"
+                let recent = (try? store.messages(conversationID: g.id, limit: 3)) ?? []
+                out += recent.map { "   " + line($0) }.joined(separator: "\n") + (recent.isEmpty ? "" : "\n")
+            }
+            out += "\n"
+        }
         if list.isEmpty {
-            out += "No conversation matched on this phone by name. Use search_conversations (it also searches the messages' words), or ask who it's for.\n"
+            out += groups.isEmpty
+                ? "No conversation matched on this phone by name. Use search_conversations (it also searches the messages' words), or ask who it's for.\n"
+                : "No conversation matched on this phone by name. If the request means one of the group chats above, use it. Otherwise use search_conversations (it also searches the messages' words), or ask who it's for.\n"
         } else {
             out += "Conversations that may be the one, matched on this phone by name, nickname, relationship, group or typo, best first:\n"
             for (i, c) in list.enumerated() {

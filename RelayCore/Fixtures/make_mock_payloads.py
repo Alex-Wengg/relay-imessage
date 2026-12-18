@@ -136,6 +136,16 @@ chats += [
         {"from": me, "text": "love you more 🥹❤️✨", "minutes_ago": 29950},
         {"from": "Tia Brooks", "text": "are we still on for brunch?", "minutes_ago": 29940},
         {"from": me, "text": "yes!! cant wait 🥹✨", "minutes_ago": 29930}]},
+    # Three friends, named for the memes: "tell the boys…" means this group, and nothing
+    # in it says so in words.
+    {"name": "the meme team 💀", "members": [person("Marcus Reed", "+15550100141"), person("Tyler Nguyen", "+15550100142"),
+                                             person("Andre Wilson", "+15550100143")],
+     "messages": [
+        {"from": "Marcus Reed", "text": "this is literally tyler 💀", "minutes_ago": 720},
+        {"from": "Tyler Nguyen", "text": "LMAOOO not me", "minutes_ago": 715},
+        {"from": me, "text": "its def you", "minutes_ago": 710},
+        {"from": "Andre Wilson", "text": "we still doing wings friday?", "minutes_ago": 600},
+        {"from": "Marcus Reed", "text": "im down, whos driving", "minutes_ago": 590}]},
 ]
 
 CAP = 15  # the first sync's chat cap (ShortcutBridge.firstChats)

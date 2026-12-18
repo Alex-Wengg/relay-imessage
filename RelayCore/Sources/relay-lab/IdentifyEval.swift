@@ -20,6 +20,8 @@ struct IdentifyCase {
     let request: String
     let expect: Expect
     let note: String
+    /// Chats to leave off the phone for this request.
+    var without: Set<String> = []
 }
 
 let identifyCases: [IdentifyCase] = [
@@ -43,7 +45,27 @@ let identifyCases: [IdentifyCase] = [
     .init(request: "tell sam I'm running late", expect: .either(["Sam Lee", "Sam Ortiz"]), note: "two Sams"),
     .init(request: "reply to that, say sounds good", expect: .newest, note: "no name"),
     .init(request: "tell kevin I'm on my way", expect: .none, note: "nobody by that name"),
+    .init(request: "tell the boys I'm down for friday", expect: .chat("the meme team 💀"), note: "a group no name says"),
+    .init(request: "tell the groupchat I'm running late", expect: .either(["Work crew", "Fam 🥟", "the meme team 💀"]),
+          note: "three groups"),
+    .init(request: "tell the groupchat I'm running late", expect: .chat("the meme team 💀"), note: "the only group",
+          without: ["Work crew", "Fam 🥟"]),
 ]
+
+/// The mock chats, less some.
+@MainActor
+func mockStore(without: Set<String>) throws -> MessageStore {
+    if without.isEmpty { return try MockChats.setUp() }
+    var file = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: MockChats.path))) as! [String: Any]
+    let keep = { (m: Any) in !without.contains((m as? [String: Any])?["chatName"] as? String ?? "") }
+    file["first_import"] = (file["first_import"] as? [Any] ?? []).filter(keep)
+    file["later_syncs"] = (file["later_syncs"] as? [[String: Any]] ?? []).map { s in
+        var s = s; s["messages"] = (s["messages"] as? [Any] ?? []).filter(keep); return s
+    }
+    let store = try MessageStore.inMemory()
+    try SampleChats.install(json: JSONSerialization.data(withJSONObject: file), store: store, mine: MockChats.owner)
+    return store
+}
 
 @MainActor
 func identifyEval(repeats: Int, out: String?) async {
@@ -65,7 +87,7 @@ func identifyEval(repeats: Int, out: String?) async {
             await withTaskGroup(of: Run?.self) { group in
                 for mode in modes {
                     group.addTask { @MainActor in
-                        guard let store = try? MockChats.setUp() else { return nil }
+                        guard let store = try? mockStore(without: k.without) else { return nil }
                         let newest = (try? store.latestIncoming(limit: 1))?.first.flatMap { try? store.conversation(id: $0.conversationID) }?.name
                         let agent = Agent(store: store, model: client, sender: MockShortcut(store: store),
                                           config: AgentConfig(identify: mode))
@@ -111,7 +133,7 @@ func identifyEval(repeats: Int, out: String?) async {
             let other = rs.filter { $0.verdict != "right" }.map { $0.verdict == "wrong" ? "→\($0.to)" : $0.verdict }
             return "\(right)/\(rs.count)" + (other.isEmpty ? "" : " " + Set(other).sorted().joined(separator: ","))
         }
-        print("\(k.request) (\(k.note))".padding(toLength: 62, withPad: " ", startingAt: 0) + " " + cells.joined(separator: " | "))
+        print("\(k.request) (\(k.note))".padding(toLength: 66, withPad: " ", startingAt: 0) + " " + cells.joined(separator: " | "))
     }
     if let out {
         let rows = ["mode\trequest\tverdict\tto\tseconds\tcalls\ttools\ttext"] + runs.map {

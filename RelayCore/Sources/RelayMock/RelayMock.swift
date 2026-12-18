@@ -47,7 +47,7 @@ public enum MockChats {
     /// The lab's "Important" order.
     public static let important = [
         "Mom", "Dana Whitfield", "Jordan Reyes", "Jonathan Smith", "Tia Brooks", "Sam Lee", "Sam Ortiz",
-        "Work crew", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "Rachel Torres", "Daniel Price", "+1 (905) 555-0163", "Dan Kim", "José 🌮",
+        "Work crew", "Grandpa Joe", "+1 (416) 555-0142", "Morgan Ellis", "Rachel Torres", "Daniel Price", "+1 (905) 555-0163", "Dan Kim", "José 🌮", "the meme team 💀",
     ]
 
     /// For the lab's list, for you to read: which mock chats are formal. Every other chat is
