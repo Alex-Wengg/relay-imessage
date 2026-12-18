@@ -33,7 +33,8 @@ struct AssistantView: View {
 
     /// Every chat but your own: sample texts go to your number and would fill it.
     var chats: [Conversation] { model.conversations.filter { !$0.isOwnChat(ownerHandle: model.ownerHandle) } }
-    var waiting: [Conversation] { chats.filter { answers[$0.id] != nil || model.isWaiting($0) } }
+    /// Chats waiting on you; codes and service alerts (`isNoReply`) stay in Proactive only.
+    var waiting: [Conversation] { chats.filter { answers[$0.id] != nil || (!$0.isNoReply && model.isWaiting($0)) } }
     var toAnswer: [Conversation] { waiting.filter { answers[$0.id] != nil || !isSkipped($0) } }
     var later: [Conversation] { waiting.filter { answers[$0.id] == nil && isSkipped($0) } }
 

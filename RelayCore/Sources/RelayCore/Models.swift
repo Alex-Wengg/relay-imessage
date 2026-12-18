@@ -30,6 +30,32 @@ extension Conversation {
         let who = lastFromMe ? "You" : (lastSender?.nonEmpty ?? (name.isEmpty ? nil : name))
         return who.map { "\($0): \(text)" } ?? text
     }
+
+    /// A chat nobody answers, kept out of Reactive: a short-code sender (a bank, a login
+    /// service), or a sender not in Contacts whose newest text is a verification code.
+    public var isNoReply: Bool {
+        guard !isGroup else { return false }
+        let handles = [name] + participants.compactMap(\.handle)
+        if handles.contains(where: Self.isShortCode) { return true }
+        let unnamed = participants.allSatisfy { ($0.name?.nonEmpty).map { MessageStore.handleKey($0) != nil } ?? true }
+            && MessageStore.handleKey(name) != nil
+        return unnamed && !lastFromMe && (lastMessagePreview.map(Self.looksLikeCode) ?? false)
+    }
+
+    /// 3 to 6 digits, as texts from services come: "72975", "+1 22395".
+    static func isShortCode(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        guard t.allSatisfy({ $0.isNumber || " +-()".contains($0) }) else { return false }
+        let digits = t.filter(\.isNumber)
+        return (3...6).contains(digits.count)
+    }
+
+    /// "Your code is 482913", "G-482913 is your Google verification code".
+    static func looksLikeCode(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return t.range(of: #"\b(code|verification|verify|otp|passcode|one-time|2fa|pin)\b"#, options: .regularExpression) != nil
+            && t.range(of: #"\b\d{4,8}\b"#, options: .regularExpression) != nil
+    }
 }
 
 extension Conversation {

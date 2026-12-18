@@ -8,6 +8,7 @@ Requests to type into Relay's bar, grouped so each run checks one thing. For eac
 - **Setup › Sample chats** is on for the formal and casual tests. Every sample member is your own number, so those texts come back to you and nobody else is texted.
 - Open Messages, then Relay, so a sync runs before you start.
 - Tap any chat to see its latest texts. **Full chat** shows every text Relay has from it.
+- Sections 1 to 5 run in **Proactive** (the switch at the top), where Relay finds the chat from your words. Section 6 is **Reactive**.
 
 ## 1. Banana: recalling the past texts
 
@@ -61,3 +62,22 @@ To compare tone directly, run "tell daniel i cant make it" and "tell jordan i ca
 
 1. Banana sends a text and edits it within 15 minutes. Open Relay, and the chat shows the new words.
 2. Delete a text in Messages on the iPhone. Open Relay, and it's gone within a few seconds. Deletes are caught within the last 30 minutes on every sync, and among your newest 150 texts when Relay is open.
+
+## 6. Reactive: answering the queue
+
+Switch to **Reactive**, with **Sample chats** on. The queue lists every chat whose newest text is theirs, newest first: Jordan Reyes at the top, then Sam Lee, Mom, Daniel Price, Work crew, Rachel Torres. Real chats mix in by time. The bar reads "Tell Jordan Reyes…": it answers the top chat unless you tap another.
+
+| Step | Do | Look for |
+|---|---|---|
+| 1 | Read the list | each row starts with who wrote the newest text: "Jordan Reyes: sick. meet at the gym at 11?", "Priya Shah: ok moved it…" in Work crew. Jonathan Smith and Tia Brooks aren't here: you texted last |
+| 2 | Type "yes 11 works" | goes to Jordan; the green Sent line shows, then Jordan leaves the queue and the bar reads "Tell Sam Lee…" |
+| 3 | Type "yes please" | Sam Lee: a short yes to your usual |
+| 4 | Swipe Mom left, tap **Skip** | Mom moves to **Later**; the bar now reads "Tell Daniel Price…" |
+| 5 | Type "cant right now, maybe 3" | Daniel: polite, offers 3 PM |
+| 6 | Type "ill take notes" | goes to the Work crew group, not to Priya alone |
+| 7 | Tap Dan Kim further down, type "10 works" | goes to Dan Kim, not the top of the queue |
+| 8 | Swipe Mom in Later, tap **Back** | Mom is back in the queue |
+| 9 | Have banana text you, then pull down on the list | banana joins the queue as "banana: …" |
+| 10 | Get a sign-in code by text (any site with SMS codes) | the code is **not** in Reactive; switch to Proactive and it's there |
+
+In Proactive, chats you texted last read "You: …", e.g. Jonathan Smith's "You: will do, prob just me".

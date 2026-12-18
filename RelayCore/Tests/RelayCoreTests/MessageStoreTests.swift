@@ -252,6 +252,20 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(lines["d"], "You: omw")
     }
 
+    func testCodesAndServiceTextsAreNotWaitingOnAReply() throws {
+        func chat(_ name: String, _ text: String, contact: String? = nil, group: Bool = false) -> Conversation {
+            Conversation(id: name, name: name, isGroup: group, participants: [Participant(name: contact, handle: name)],
+                         lastMessageAt: nil, lastMessagePreview: text, messageCount: 1)
+        }
+        XCTAssertTrue(chat("72975", "Your bank: purchase of $40 approved").isNoReply, "short code")
+        XCTAssertTrue(chat("+1 (650) 555-0101", "G-482913 is your Google verification code.").isNoReply)
+        XCTAssertTrue(chat("+16505550101", "Your Uber code: 4821. Never share this code.").isNoReply)
+        XCTAssertFalse(chat("+16505550101", "Hi, this is Dave confirming tomorrow at 9").isNoReply, "a person not in Contacts")
+        XCTAssertFalse(chat("Sam", "door code is 4821", contact: "Sam").isNoReply, "a contact's code is a real text")
+        XCTAssertFalse(chat("Trip", "code 1234 for the airbnb", group: true).isNoReply)
+        XCTAssertFalse(chat("+16505550101", "see you at 1130").isNoReply)
+    }
+
     func testEachSyncLogsHowLongItsReadTook() throws {
         let store = try MessageStore.inMemory()
         let now = Date()
