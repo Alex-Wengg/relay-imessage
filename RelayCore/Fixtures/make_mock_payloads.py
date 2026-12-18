@@ -62,9 +62,9 @@ chats += [
     # "No Name"; "tell chris…" should find him. Formal: you asked, followed up, and he's waiting.
     {"name": "+1 (416) 555-0142", "members": [person("No Name", "+14165550142")], "messages": [
         {"from": "+1 (416) 555-0142", "text": "Hi Alex, this is Chris Ward from Harbor Search. I'm hiring an ML Infrastructure Engineer for a client in New York and your background stood out. Interested in hearing more?", "minutes_ago": 2900},
-        {"from": me, "text": "thanks for reaching out . the role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
+        {"from": me, "text": "Thanks for reaching out . The role sounds interesting, would it be open to remote candidates in Canada ?", "minutes_ago": 2880},
         {"from": "+1 (416) 555-0142", "text": "Good question, let me check with the client and get back to you.", "minutes_ago": 2870},
-        {"from": me, "text": "just following up in regards to the role . any updates ?", "minutes_ago": 200},
+        {"from": me, "text": "Just following up in regards to the role . Any updates ?", "minutes_ago": 200},
         {"from": "+1 (416) 555-0142", "text": "Thanks for following up, Alex. Good news, the client is open to remote in Canada. Are you free for a call tomorrow at 11 AM ET?", "minutes_ago": 180}]},
     # Emoji in the name, quotes, new lines and a backslash in the text.
     {"name": "José 🌮", "members": [person("José 🌮", "+15550100031")], "messages": [
@@ -80,22 +80,22 @@ chats += [
     # it should be the professional one.
     {"name": "Morgan Ellis", "members": [person("Morgan Ellis", "+15550100101")], "messages": [
         {"from": "Morgan Ellis", "text": "Hi Alex, I'm Morgan with Northline Talent. I'm hiring a Senior Platform Engineer for a Series B fintech, remote across Canada, $170-210K CAD + equity. Would you be open to a quick call this week?", "minutes_ago": 75}]},
-    # A manager who texts casually: your texts to her are your work voice, full words, no
-    # shorthand. Two asks wait: look at the deck, and is 2 still on.
+    # A manager who texts casually: your texts to her are your work voice: capitalized, full
+    # words, no shorthand. Two asks wait: look at the deck, and is 2 still on.
     {"name": "Rachel Torres", "members": [person("Rachel Torres", "+15550100141")], "messages": [
         {"from": "Rachel Torres", "text": "hey can you take a look at the deck before tomorrow's client call", "minutes_ago": 1500},
-        {"from": me, "text": "for sure , i'll go through it tonight and send notes", "minutes_ago": 1490},
+        {"from": me, "text": "For sure , I'll go through it tonight and send notes", "minutes_ago": 1490},
         {"from": "Rachel Torres", "text": "amazing thank you 🙏", "minutes_ago": 1480},
-        {"from": me, "text": "no problem , i'll have them to you by 9", "minutes_ago": 1475},
+        {"from": me, "text": "No problem , I'll have them to you by 9", "minutes_ago": 1475},
         {"from": "Rachel Torres", "text": "sent over the updated deck, let me know what you think", "minutes_ago": 60},
         {"from": "Rachel Torres", "text": "also are we still on for 2?", "minutes_ago": 55}]},
     # A client with history, waiting on you: "tell him no I'm busy, maybe tomorrow" should
     # come out polite.
     {"name": "Daniel Price", "members": [person("Daniel Price", "+15550100151")], "messages": [
         {"from": "Daniel Price", "text": "Hi Alex, thanks for the proposal. The team is reviewing it this week.", "minutes_ago": 2600},
-        {"from": me, "text": "thanks , let me know if you have any questions", "minutes_ago": 2590},
+        {"from": me, "text": "Thanks , let me know if you have any questions", "minutes_ago": 2590},
         {"from": "Daniel Price", "text": "Will do. Could you send the updated timeline by Friday?", "minutes_ago": 2000},
-        {"from": me, "text": "for sure , i'll have it to you by friday", "minutes_ago": 1995},
+        {"from": me, "text": "For sure , I'll have it to you by Friday", "minutes_ago": 1995},
         {"from": "Daniel Price", "text": "Can you hop on a quick call right now? Have a question about the timeline.", "minutes_ago": 45}]},
     # A property manager's first text, none of yours.
     {"name": "Grace Lin", "members": [person("Grace Lin", "+15550100161")], "messages": [
@@ -130,7 +130,7 @@ chats += [
     # A hiring manager after the recruiter's intro.
     {"name": "Sophia Martin", "members": [person("Sophia Martin", "+15550100201")], "messages": [
         {"from": "Sophia Martin", "text": "Hi Alex, Sophia here, I'm the hiring manager for the platform role. Great to e-meet you!", "minutes_ago": 2900},
-        {"from": me, "text": "great to meet you too , looking forward to chatting", "minutes_ago": 2880},
+        {"from": me, "text": "Great to meet you too , looking forward to chatting", "minutes_ago": 2880},
         {"from": "Sophia Martin", "text": "Looking forward to Thursday. Is there anything you'd like me to send ahead of time?", "minutes_ago": 240}]},
     # A coworker one on one, also in Work crew: "tell dan…" could be either. Somewhere
     # between casual and formal.

@@ -1,5 +1,5 @@
 {
-  "note": "Made-up conversations for relay-eval. No real people or messages. The user texts in lowercase, says 'yea', skips periods and rarely uses emoji, except with the recruiter, where they write full words and leave a space before punctuation.",
+  "note": "Made-up conversations for relay-eval. No real people or messages. The user texts in lowercase, says 'yea', skips periods and rarely uses emoji, except with the recruiter, where they capitalize, write full words and leave a space before punctuation.",
   "owner": "Alex",
   "conversations": [
     {
@@ -64,11 +64,11 @@
       "participants": [{ "name": "Dana Whitfield", "handle": "dana@example.com" }],
       "messages": [
         { "from": "Dana Whitfield", "text": "Hi Alex, I came across your profile and think you'd be a strong fit for a backend role I'm hiring for. Open to a quick chat?", "minutes_ago": 3000 },
-        { "from": "me", "text": "thanks for reaching out . this sounds interesting, i'd love to hear more about the role", "minutes_ago": 2950 },
+        { "from": "me", "text": "Thanks for reaching out . This sounds interesting, I'd love to hear more about the role", "minutes_ago": 2950 },
         { "from": "Dana Whitfield", "text": "Great! Are you free tomorrow between 12 and 3 PM ET, or Friday between 10 AM and 1 PM ET?", "minutes_ago": 2900 },
-        { "from": "me", "text": "tomorrow anytime after 1 PM EST works for me . will this be over a phone call ?", "minutes_ago": 2890 },
+        { "from": "me", "text": "Tomorrow anytime after 1 PM EST works for me . Will this be over a phone call ?", "minutes_ago": 2890 },
         { "from": "Dana Whitfield", "text": "Yes, a phone call! I'll send an invite for 1:30 PM ET tomorrow.", "minutes_ago": 120 },
-        { "from": "me", "text": "sounds good to me , talk then!", "minutes_ago": 110 }
+        { "from": "me", "text": "Sounds good to me , talk then!", "minutes_ago": 110 }
       ]
     },
     {
