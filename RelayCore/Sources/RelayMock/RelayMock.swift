@@ -63,14 +63,15 @@ public enum MockChats {
         .appendingPathComponent("../../Fixtures/mock_payloads.json").standardized.path
 
     /// The mock chats, set up as a phone would be after setup: the chats, two of them picked
-    /// for step 4's voices (as the app would pick), and a guide written for each.
+    /// for step 4's voices (as the app would pick), and a guide written for each unless
+    /// `guides` is false.
     @MainActor
-    public static func setUp(model: ModelClient) async throws -> (store: MessageStore, picks: (casual: Conversation?, professional: Conversation?)) {
+    public static func setUp(model: ModelClient, guides: Bool = true) async throws -> (store: MessageStore, picks: (casual: Conversation?, professional: Conversation?)) {
         let store = try MessageStore.inMemory()
         try SampleChats.install(json: Data(contentsOf: URL(fileURLWithPath: path)), store: store, mine: owner)
         let picks = try SampleChats.useVoices(store: store, knows: knows)
         try await withThrowingTaskGroup(of: (Register, String, String).self) { group in
-            for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] {
+            for (r, conv) in [(Register.casual, picks.casual), (.professional, picks.professional)] where guides {
                 guard let conv else { continue }
                 let mine = try store.messages(conversationID: conv.id, limit: 200).reversed().filter(\.isFromMe).map(\.text)
                 let names = [conv.name] + conv.participants.compactMap(\.name)

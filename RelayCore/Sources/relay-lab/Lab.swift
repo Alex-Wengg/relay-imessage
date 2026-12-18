@@ -68,7 +68,7 @@ final class Lab: ObservableObject {
         busy = "Setting up the mock chats and writing their voice guides…"
         defer { busy = nil }
         do {
-            let (store, picks) = try await MockChats.setUp(model: client)
+            let (store, picks) = try await MockChats.setUp(model: client, guides: ProcessInfo.processInfo.environment["RELAY_GUIDES"] != "off")
             self.store = store
             shortcut = MockShortcut(store: store)
             self.picks = "Voices: casual \(picks.casual?.name ?? "none") · professional \(picks.professional?.name ?? "none")"
