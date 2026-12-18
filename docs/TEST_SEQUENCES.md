@@ -42,7 +42,7 @@ Wait a few seconds after banana's text before you type, so it syncs; pull down o
 | Do | Look for |
 |---|---|
 | Swipe Mom left, tap **Skip**; then swipe her in **Later**, tap **Back** | Mom moves to Later, then back into the queue |
-| Get a sign-in code by text (any site with SMS codes) | the code isn't in Reactive; it's in Proactive |
+| Get a sign-in code by text (any site with SMS codes) | the code isn't in Relay at all: Relay never stores codes |
 
 ## 5. Edits and deletes (nice to have)
 

@@ -75,6 +75,7 @@ The **Sample chats** switch in Setup adds the lab's 18 made-up chats for demos, 
 
 - **On the iPhone:** messages and participant info (names, numbers) are kept in one SQLite file inside Relay's sandbox. There's no Relay server, account or analytics.
 - **To the model:** writing a text sends the request and the chat's recent messages to OpenRouter. Every request requires zero data retention and no prompt collection (`zdr: true`, `data_collection: deny`). Messages are processed there, never stored.
+- **Verification codes:** a code from a service (a short code or a number not in Contacts, e.g. "G-482913 is your Google verification code") is dropped at import, never stored, so it can't reach search or the model. Other service texts, like bank alerts, are kept but stay out of Reactive.
 - **Logs:** Relay logs counts, keys and statuses only, never message text or names. The Diagnostics screen (request timings, sync counts, shortcut runs) stays on the iPhone.
 - **Notifications:** the one Relay posts to trigger a send says only "Sending your text…".
 

@@ -176,6 +176,25 @@ final class ShortcutBridgeTests: XCTestCase {
                        now.addingTimeInterval(-7 * 86_400).timeIntervalSince1970, accuracy: 1)
     }
 
+    func testVerificationCodesAreNeverStored() throws {
+        let store = try MessageStore.inMemory()
+        let now = Date()
+        _ = try ShortcutBridge.nextWindow(store: store, now: now)
+        func text(_ id: String, from sender: String, _ body: String, group: Bool = false) -> IncomingMessage {
+            IncomingMessage(guid: id, conversationID: sender, conversationName: sender, isGroup: group,
+                            participants: [Participant(name: sender, handle: "+16505550101")], senderName: sender,
+                            isFromMe: false, text: body, date: now)
+        }
+        let kept = try ShortcutBridge.messagesToKeep([
+            text("1", from: "+1 (650) 555-0101", "G-482913 is your Google verification code."),
+            text("2", from: "72975", "Your Uber code: 4821. Never share this code."),
+            text("3", from: "72975", "Your bank: purchase of $40 approved"),
+            text("4", from: "Sam", "door code is 4821"),
+            text("5", from: "+1 (650) 555-0101", "Hi, this is Dave confirming tomorrow at 9"),
+        ], store: store)
+        XCTAssertEqual(kept.map(\.guid).sorted(), ["3", "4", "5"])
+    }
+
     func testATextReadTwiceIsKeptOnce() throws {
         let store = try MessageStore.inMemory()
         let now = Date()

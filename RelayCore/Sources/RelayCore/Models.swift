@@ -84,6 +84,18 @@ public struct Message: Identifiable, Hashable, Sendable {
 }
 
 /// One message as it arrives from the Shortcut, before it is stored.
+extension IncomingMessage {
+    /// A one-time code from a service: from a short code or a number not in Contacts, in a
+    /// chat of one, reading like a code. Relay never stores these: they expire in minutes,
+    /// there's nothing to answer, and they shouldn't reach search or the model. A code a
+    /// contact texts you ("door code is 4821") is a real text.
+    public var isVerificationCode: Bool {
+        guard !isFromMe, isGroup != true, participants.count <= 1 else { return false }
+        let unnamed = senderName.map { MessageStore.handleKey($0) != nil || Conversation.isShortCode($0) } ?? true
+        return unnamed && Conversation.looksLikeCode(text)
+    }
+}
+
 public struct IncomingMessage: Equatable, Sendable {
     public var guid: String
     public var conversationID: String

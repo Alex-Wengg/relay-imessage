@@ -270,9 +270,10 @@ public enum ShortcutBridge {
     /// chat Relay rejects (no name) still uses up one of those, so the chats that came
     /// with members are the ones kept: every kept chat then has numbers to send to.
     public static func messagesToKeep(_ messages: [IncomingMessage], store: MessageStore) throws -> [IncomingMessage] {
-        // A text read twice in one run (two reads overlapping) is kept once.
+        // A text read twice in one run (two reads overlapping) is kept once; verification
+        // codes aren't kept at all.
         var seen = Set<String>()
-        let messages = messages.filter { seen.insert($0.guid).inserted }
+        let messages = messages.filter { seen.insert($0.guid).inserted && !$0.isVerificationCode }
         // Every text a read brings in is kept: the cost is the reading, not the storing. Only
         // setup's read is cut to the `chats` newest chats, the ones the Shortcut found
         // members for (Contacts can't be asked about hundreds of chats at once).
