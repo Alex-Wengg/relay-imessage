@@ -108,6 +108,14 @@ public enum ShortcutBridge {
     public static func setFirstLimit(_ n: Int, store: MessageStore) throws {
         try store.setState(firstLimitKey, String(min(max(n, firstLimitRange.lowerBound), firstLimitRange.upperBound)))
     }
+    /// How long setup's read takes, rounded to 5 s, from runs on an iPhone 17 Pro Max: about
+    /// 20 s of the two Allow taps and Shortcuts starting, then ~30 texts a second (300 took
+    /// 30.8 s in all; 150-text rereads 2.9-4.9 s).
+    public static func importEstimate(texts: Int) -> Int {
+        let s = 20 + Double(texts) * 0.035
+        return max(5, Int((s / 5).rounded()) * 5)
+    }
+
     public static func firstDays(store: MessageStore) -> Int {
         ((try? store.state(firstDaysKey)) ?? nil).flatMap(Int.init) ?? Int(firstSyncDays)
     }

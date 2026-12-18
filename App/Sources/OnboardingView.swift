@@ -115,7 +115,7 @@ struct OnboardingView: View {
                 HStack {
                     Text("Newest texts")
                     Spacer()
-                    Text("\(model.firstLimit)").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(model.firstLimit) · about \(ShortcutBridge.importEstimate(texts: model.firstLimit)) s").monospacedDigit().foregroundStyle(.secondary)
                 }
                 .font(.subheadline)
                 Slider(value: Binding(get: { Double(model.firstLimit) }, set: { model.setFirstLimit(Int($0)) }),
@@ -130,7 +130,7 @@ struct OnboardingView: View {
                 Text("Relay reads your newest \(model.firstLimit) texts from the last \(model.firstDays == 365 ? "year" : model.firstDays == 7 ? "week" : "\(model.firstDays) days"), whichever ends first, and keeps them on this iPhone. More texts reach more chats but take longer. Later, Setup can import more in the background.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Shortcuts asks up to 4 times. Tap **Allow** or **Always Allow** each time; it asks only this once. The first three come right away. The last comes after Shortcuts reads your messages, which can take a while.")
+            Text("Shortcuts asks up to 4 times. Tap **Allow** or **Always Allow** each time; it asks only this once. The first three come right away. The last comes after Shortcuts reads your messages: about \(ShortcutBridge.importEstimate(texts: model.firstLimit)) seconds in all for \(model.firstLimit) texts, taps included.")
             PromptPreview()
             // One checklist from Start to the end: each line ticks off as it happens, and
             // stays ticked once the import is done.

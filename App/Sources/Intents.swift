@@ -52,10 +52,14 @@ struct ImportMessagesIntent: AppIntent {
         try? store.setState("setup.lastImportAt", ISO8601DateFormatter().string(from: Date()))
         await AutomationTest.noteRun(store: store)
         await MainActor.run { NotificationCenter.default.post(name: .relayStoreChanged, object: nil) }
-        if !result.justIn.isEmpty {
+        // Your own chat isn't one to reply to: setup's test text lands there.
+        let owner = ((try? store.state("owner.handle")) ?? nil) ?? ""
+        let own = Set(((try? store.conversations()) ?? []).filter { $0.isOwnChat(ownerHandle: owner) }.map(\.name))
+        let justIn = result.justIn.filter { !own.contains($0) }
+        if !justIn.isEmpty {
             let newest = parsed.messages.filter { !$0.isFromMe }.map(\.date).max() ?? Date()
-            relayLog.notice("ready: \(result.justIn.count, privacy: .public) chats, \(Int(Date().timeIntervalSince(newest)), privacy: .public) s after the newest text")
-            await ReadySignal.post(result.justIn)
+            relayLog.notice("ready: \(justIn.count, privacy: .public) chats, \(Int(Date().timeIntervalSince(newest)), privacy: .public) s after the newest text")
+            await ReadySignal.post(justIn)
         }
         return .result(value: result.description)
     }

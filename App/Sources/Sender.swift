@@ -80,9 +80,9 @@ enum ReadySignal {
         let names = Array(chats.reversed())
         let content = UNMutableNotificationContent()
         content.title = "Relay"
-        content.body = "Ready to reply to " + (names.count <= 2
+        content.body = (names.count == 1 ? "New text from " : "New texts from ") + (names.count <= 2
             ? names.joined(separator: " and ")
-            : names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) more")
+            : names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) more") + ", ready to reply"
         content.sound = UNNotificationSound(named: UNNotificationSoundName("click.caf"))
         content.threadIdentifier = id
         try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))

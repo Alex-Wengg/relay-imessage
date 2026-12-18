@@ -165,6 +165,8 @@ final class ShortcutBridgeTests: XCTestCase {
         let w = try ShortcutBridge.nextWindow(store: store)
         XCTAssertEqual(w.limit, 150)
         XCTAssertTrue(ShortcutBridge.json(w).contains("\"limit\":\"150\""))
+        XCTAssertEqual(ShortcutBridge.importEstimate(texts: 300), 30, "what setup took on the phone")
+        XCTAssertEqual(ShortcutBridge.importEstimate(texts: 1000), 55)
         try ShortcutBridge.setFirstLimit(5000, store: store)
         XCTAssertEqual(ShortcutBridge.firstLimit(store: store), 1000, "capped")
         // How far back: at most the days picked.
