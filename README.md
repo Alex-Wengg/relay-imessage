@@ -84,9 +84,8 @@ Every result has a status (`ok`, `sent` or `error`). An error says what went wro
 - **One read at setup, and keep all of it.** I found Shortcuts can only read texts by date, not by chat, and reading is slow. One read of your newest 300 covers the people you text most and keeps every permission prompt in setup.
 - **Permissions up front.** Setup sends one text to yourself as well as importing, so the send prompt comes up during setup, not in your first real request.
 - **The phone shortlists, the model decides.** Compared on made-up chats, this was as accurate as the phone alone at the same speed, and handled "the boys" in one call; letting the model search from scratch took 3 calls and sent one text to the wrong chat.
-- **Voice from the chat itself.** Each chat's own recent texts show how you write there, casual or professional.
-- In Proactive mode, search quality and time impact latency.
-- I decided to settle on casual and professional prompt styling. Professional settings have a general, universal style, like minimal communication failures and full sentences, but more importantly the model doesn't say the wrong thing; it applies to strangers or any area of uncertainty, as in professional or new settings. Casual mode is more for when the other person is someone the user is more familiar with.
+- **Two voices: casual and professional.** Professional has a general, universal style (full sentences, minimal miscommunication), and more importantly keeps the model from saying the wrong thing, so it's used for strangers and anywhere uncertain. Casual is for people the user knows well, and is about matching the user's own style. Each chat's recent texts show how you write there. There are more variations by relationship (semi-formal, intimate, strangers), which the chat's history fills in.
+- **Latency** (request to sent text, iPhone 17 Pro Max): 6 requests in the demo averaged 1.4 s (median 1.15 s). Naming the person or answering a Reactive chat takes one model call, 1.1-1.2 s. In Proactive, search quality and time drive the slower cases: finding a chat by what was said (2.1 s), reading further back, or an unclear request (up to 4 calls, ending in a question). The first request after launch took 1.6 s, likely the first connection.
 
 ## Known limitations
 
@@ -97,8 +96,7 @@ Every result has a status (`ok`, `sent` or `error`). An error says what went wro
 - Edits, unsends and deletes are caught within 30 minutes, or among your newest 150 texts when Relay opens.
 - Text only, in English: no images, attachments, reactions or voice notes.
 - A bare "reply" decides what to say, and can accept an invitation or propose a time you never gave.
-- **Latency** (request to sent text, iPhone 17 Pro Max): 6 requests in the demo averaged 1.4 s (median 1.15 s). Naming the person or answering a Reactive chat takes one model call, 1.1-1.2 s. Slower: finding a chat by what was said (search first, 2.1 s), the first request after launch (1.6 s, likely the first connection), reading further back, or an unclear request (up to 4 calls, ending in a question).
-- Casual vs formal mode: the model aims for minimal error in professional mode, while casual mode is more about matching the user's style. There are certainly more variations based on relation status to the user such as semi-formal, intimate, strangers or casual.
+- Designed around brief conversations: the model's output is capped at 300 tokens (`maxTokens` in `RelayCore/Sources/RelayCore/Agent/OpenRouterClient.swift`), about 200 words, so a long reply (e.g. to a multi-paragraph HR message) could be cut off and fail to send.
 
 ## Repository
 
