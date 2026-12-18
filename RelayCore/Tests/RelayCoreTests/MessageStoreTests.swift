@@ -240,6 +240,18 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(hits.map(\.conversationID), ["chat-2", "chat-1"])
         XCTAssertEqual(hits.first?.words, 2)
     }
+    func testAChatsNewestTextSaysWhoWroteIt() throws {
+        let store = try MessageStore.inMemory()
+        let t = Date()
+        try store.importMessages([
+            IncomingMessage(guid: "1", conversationID: "g", conversationName: "Trip", isGroup: true, senderName: "Sam", isFromMe: false, text: "when?", date: t),
+            IncomingMessage(guid: "2", conversationID: "d", conversationName: "Jo", isFromMe: true, text: "omw", date: t),
+        ], source: "test")
+        let lines = Dictionary(uniqueKeysWithValues: try store.conversations().map { ($0.id, $0.lastMessageLine) })
+        XCTAssertEqual(lines["g"], "Sam: when?")
+        XCTAssertEqual(lines["d"], "You: omw")
+    }
+
     func testEachSyncLogsHowLongItsReadTook() throws {
         let store = try MessageStore.inMemory()
         let now = Date()

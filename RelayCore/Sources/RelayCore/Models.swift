@@ -18,6 +18,18 @@ public struct Conversation: Identifiable, Hashable, Sendable {
     public var lastMessageAt: Date?
     public var lastMessagePreview: String?
     public var messageCount: Int
+    /// Who wrote the newest text: you, or the sender's name (their number if unnamed).
+    public var lastFromMe = false
+    public var lastSender: String?
+}
+
+extension Conversation {
+    /// The newest text with who wrote it, as Messages lists show it: "You: …" or "Sam: …".
+    public var lastMessageLine: String? {
+        guard let text = lastMessagePreview else { return nil }
+        let who = lastFromMe ? "You" : (lastSender?.nonEmpty ?? (name.isEmpty ? nil : name))
+        return who.map { "\($0): \(text)" } ?? text
+    }
 }
 
 extension Conversation {

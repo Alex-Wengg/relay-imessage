@@ -344,7 +344,9 @@ public final class MessageStore: @unchecked Sendable {
         try queue.sync {
             try db.query("""
                 SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS n,
-                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview
+                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview,
+                       (SELECT is_from_me FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview_mine,
+                       (SELECT COALESCE(NULLIF(sender_name, ''), sender_handle) FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview_sender
                 FROM conversations c ORDER BY COALESCE(last_message_at, 0) DESC LIMIT ?
                 """, [.int(Int64(limit))]).map(conversation(from:))
         }
@@ -354,7 +356,9 @@ public final class MessageStore: @unchecked Sendable {
         try queue.sync {
             try db.query("""
                 SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS n,
-                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview
+                       (SELECT text FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview,
+                       (SELECT is_from_me FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview_mine,
+                       (SELECT COALESCE(NULLIF(sender_name, ''), sender_handle) FROM messages m WHERE m.conversation_id = c.id ORDER BY sent_at DESC LIMIT 1) AS preview_sender
                 FROM conversations c WHERE id = ?
                 """, [.text(id)]).first.map(conversation(from:))
         }
@@ -749,7 +753,8 @@ public final class MessageStore: @unchecked Sendable {
                      isGroup: (row["is_group"]?.int ?? 0) == 1,
                      participants: decodeParticipants(row["participants"]?.string),
                      lastMessageAt: row["last_message_at"]?.double.map { Date(timeIntervalSince1970: $0) },
-                     lastMessagePreview: row["preview"]?.string, messageCount: row["n"]?.int ?? 0)
+                     lastMessagePreview: row["preview"]?.string, messageCount: row["n"]?.int ?? 0,
+                     lastFromMe: (row["preview_mine"]?.int ?? 0) == 1, lastSender: row["preview_sender"]?.string)
     }
 
     private func message(from row: [String: Database.Value]) -> Message {

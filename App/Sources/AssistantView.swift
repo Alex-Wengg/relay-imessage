@@ -155,7 +155,7 @@ struct AssistantView: View {
                     }
                 }
             } else {
-                Text(text ?? c.lastMessagePreview ?? "")
+                Text(text ?? c.lastMessageLine ?? "")
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(mode == .reactive ? 3 : 1)
             }
             if let r = answers[c.id]?.result {
@@ -231,7 +231,7 @@ struct AssistantView: View {
         let chat = target
         let inRow = mode == .reactive && chat != nil
         if inRow, let chat {
-            answers[chat.id] = Answer(theirs: answers[chat.id]?.theirs ?? chat.lastMessagePreview ?? "")
+            answers[chat.id] = Answer(theirs: answers[chat.id]?.theirs ?? chat.lastMessageLine ?? "")
             busy = chat.id
         }
         Task {
