@@ -123,18 +123,20 @@ struct OnboardingView: View {
             }
             Text("Shortcuts asks up to 3 times. Tap **Always Allow** each time; it asks only this once. The first two come right away. The third comes after Shortcuts reads your messages, which can take a while.")
             PromptPreview()
-            if model.syncCallback != .success, !model.firstRunStages().isEmpty {
-                FirstRunProgress(stages: model.firstRunStages(), saved: model.firstRunSaved) { model.openShortcutsApp() }
+            // One checklist from Start to the end: each line ticks off as it happens, and
+            // stays ticked once the import is done.
+            let stages = model.firstRunStages()
+            let done = model.syncCallback == .success
+            if !stages.isEmpty {
+                FirstRunProgress(stages: stages, saved: done || model.firstRunSaved) { model.openShortcutsApp() }
             }
             switch model.syncCallback {
             case .success:
-                Result(ok: true, text: "Imported \(model.stats.messages) messages from \(model.stats.conversations) chats.")
-                if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
-                switch model.setupTest?.status {
-                case .sent?: Result(ok: true, text: "Sent you a test text.")
-                case .failed?: Result(ok: false, text: "The test text wasn't sent: \(model.setupTest?.error ?? "unknown error").")
-                default: EmptyView()
+                if stages.isEmpty {
+                    FirstRunProgress(stages: [("Saved \(model.stats.messages) messages from \(model.stats.conversations) chats", .done)],
+                                     saved: true) {}
                 }
+                if let problem = model.shortcutProblem { CopiesWarning(text: problem) }
             case .failed(let message):
                 Result(ok: false, text: message)
                 if message.localizedCaseInsensitiveContains("out of date") {
